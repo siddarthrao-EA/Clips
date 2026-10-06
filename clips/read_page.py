@@ -1,6 +1,7 @@
 """Read stage (pure Python): pull the theme and the SVG figures out of a saved web page.
 
-A figure becomes a list of steps in exactly the order of the figure's own code:
+A figure becomes a list of steps. Boxes keep the order of the figure's own code. Each arrow is moved so that it
+appears before the later of the two boxes it joins (decided 2026-10-06), and a label sitting on an arrow moves with it:
   box    : a rectangle plus the texts that follow it and sit inside it
   labels : texts that are not inside the rectangle before them
   arrow  : a line (with or without an arrow head)
@@ -88,6 +89,74 @@ def _items(node, inherited):
             yield name, attrs, re.sub(r"\s+", " ", child.get_text()).strip() if name == "text" else ""
 
 
+NEAR_BOX, NEAR_ARROW = 12.0, 20.0     # in the figure's own units
+
+
+def _gap(px, py, r):
+    """Distance from a point to a rectangle (0 when the point is inside it)."""
+    dx = max(r["x"] - px, 0, px - (r["x"] + r["w"]))
+    dy = max(r["y"] - py, 0, py - (r["y"] + r["h"]))
+    return (dx * dx + dy * dy) ** 0.5
+
+
+def _to_line(px, py, a):
+    """Distance from a point to an arrow's line."""
+    vx, vy = a["x2"] - a["x1"], a["y2"] - a["y1"]
+    along = max(0.0, min(1.0, ((px - a["x1"]) * vx + (py - a["y1"]) * vy) / ((vx * vx + vy * vy) or 1.0)))
+    return ((px - a["x1"] - along * vx) ** 2 + (py - a["y1"] - along * vy) ** 2) ** 0.5
+
+
+def arrows_first(steps):
+    """Move every arrow to just before the later of the two boxes it joins, so a box never waits for its arrow.
+    An arrow that points back to an earlier box comes straight after the box it leaves. Labels on an arrow go with it."""
+    boxes = [s for s in steps if s["kind"] == "box"]
+    arrows = [s for s in steps if s["kind"] == "arrow"]
+
+    def box_at(px, py):
+        near = [(_gap(px, py, b["rect"]), b["rect"]["w"] * b["rect"]["h"], i) for i, b in enumerate(boxes)]
+        near = [n for n in near if n[0] <= NEAR_BOX]
+        return min(near)[2] if near else None
+
+    before, after, kept = {}, {}, []            # box number -> arrows shown just before / just after it
+    riders = {id(a): [] for a in arrows}        # labels that travel with an arrow
+    for s in steps:
+        if s["kind"] != "labels":
+            continue
+        stay = []
+        for t in s["texts"]:
+            close = [(_to_line(t["x"], t["y"], a), n) for n, a in enumerate(arrows)]
+            close = [c for c in close if c[0] <= NEAR_ARROW]
+            (riders[id(arrows[min(close)[1]])] if close else stay).append(t)
+        s["texts"] = stay
+    for a in arrows:
+        src, dst = box_at(a["x1"], a["y1"]), box_at(a["x2"], a["y2"])
+        if dst is not None and (src is None or dst >= src):
+            before.setdefault(dst, []).append(a)
+        elif src is not None:
+            after.setdefault(src, []).append(a)
+        else:
+            a["_stay"] = True
+
+    def with_riders(a):
+        return [a] + ([{"kind": "labels", "texts": riders[id(a)]}] if riders[id(a)] else [])
+
+    out, n = [], -1
+    for s in steps:
+        if s["kind"] == "box":
+            n += 1
+            for a in before.get(n, []):
+                out += with_riders(a)
+            out.append(s)
+            for a in after.get(n, []):
+                out += with_riders(a)
+        elif s["kind"] == "arrow":
+            if s.pop("_stay", False):
+                out += with_riders(s)
+        elif s["kind"] != "labels" or s["texts"]:
+            out.append(s)
+    return out
+
+
 def figure(svg, index):
     box = [_num(v) for v in re.split(r"[ ,]+", (svg.get("viewbox") or "").strip()) if v] or [0, 0, 100, 100]
     root = {k: v for k, v in svg.attrs.items() if k in INHERITED and isinstance(v, str)}
@@ -126,6 +195,7 @@ def figure(svg, index):
                           "opacity": _num(a.get("opacity"), 1.0)})
     for other in svg.find_all(["circle", "ellipse", "polygon", "polyline", "image", "use"]):
         skipped.append(other.name)
+    steps = arrows_first(steps)
     caption = _caption(svg)
     return {"id": f"figure-{index:02d}", "label": caption[0] if len(caption) > 1 else "", "title": caption[-1] if caption else "",
             "viewbox": box, "steps": steps, "not_drawn": sorted(set(skipped))}
