@@ -1,0 +1,57 @@
+"""Render stage: draw figures from page.json, one at a time, each as a solid MP4 and a transparent ProRes 4444.
+Each figure is drawn once; both files are made from that one lossless drawing.
+Usage:  python -m clips.render page.json outdir [figure-id ...]"""
+import glob, json, os, resource, shutil, subprocess, sys, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def hottest():
+    temps = []
+    for path in glob.glob("/sys/class/thermal/thermal_zone*/temp"):
+        try:
+            temps.append(int(open(path).read()) / 1000)
+        except (OSError, ValueError):
+            pass
+    return max(temps) if temps else 0.0
+
+
+def manim(page, figure, work, name, extra, limit=900):
+    env = dict(os.environ, CLIPS_PAGE=os.path.abspath(page), CLIPS_FIGURE=figure)
+    cmd = [sys.executable, "-W", "ignore", "-m", "manim", "render", "--resolution", "1920,1080", "--fps", "25",
+           "--media_dir", work, "--disable_caching", "-v", "ERROR", "--progress_bar", "none", "-o", name, *extra,
+           os.path.join(HERE, "draw_figure.py"), "Figure"]
+    done = subprocess.run(cmd, env=env, timeout=limit, capture_output=True, text=True)
+    found = glob.glob(os.path.join(work, "videos", "**", name + ".*"), recursive=True)
+    if done.returncode or not found:
+        raise RuntimeError((done.stderr or done.stdout).strip()[-600:] or "no file was written")
+    return found[0]
+
+
+def main(page, out, wanted):
+    data = json.load(open(page, encoding="utf-8"))
+    figures, theme = [f["id"] for f in data["figures"]], data["theme"]
+    os.makedirs(out, exist_ok=True)
+    for fig in [f for f in figures if not wanted or f in wanted]:
+        work, t0, peak, stop = os.path.join(out, "_work"), time.time(), [hottest()], threading.Event()
+        threading.Thread(target=lambda: [peak.__setitem__(0, max(peak[0], hottest())) for _ in iter(lambda: stop.wait(1), True)],
+                         daemon=True).start()
+        try:
+            master = manim(page, fig, work, fig, ["--transparent", "--format", "mov"])     # drawn once, lossless
+            colour = "0x" + theme["background"].lstrip("#")
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c={colour}:s=1920x1080:r=25", "-i", master,
+                            "-filter_complex", "[0][1]overlay=shortest=1,format=yuv420p", "-c:v", "libx264", "-crf", "16",
+                            "-preset", "medium", "-an", os.path.join(out, fig + "_solid.mp4")], check=True, timeout=900)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", master, "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt",
+                            "yuva444p10le", "-vendor", "apl0", "-alpha_bits", "8", "-qscale:v", "9", "-an", os.path.join(out, fig + "_clear.mov")], check=True, timeout=900)
+            state = "ok"
+        except Exception as problem:            # one bad figure never stops the others
+            state = "FAILED: " + str(problem).replace("\n", " ")[-300:]
+        stop.set()
+        shutil.rmtree(work, ignore_errors=True)
+        mem = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024
+        print(f"{fig}: {state}  time={time.time() - t0:.0f}s  peak_memory={mem:.0f}MB  temp_peak={peak[0]:.0f}C", flush=True)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2], sys.argv[3:])
