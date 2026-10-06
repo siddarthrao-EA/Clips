@@ -4,6 +4,9 @@ Usage:  python -m clips.render page.json outdir [figure-id ...]"""
 import glob, json, os, resource, shutil, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+COOL_START_C = 60        # the next clip may start only when the machine is cooler than this
+COOL_WAIT_S = 600        # give up and stop the run if it has not cooled after this long
+CONVERT_THREADS = "2"    # the two video conversions are the hot part; keep them to two threads
 
 
 def hottest():
@@ -14,6 +17,18 @@ def hottest():
         except (OSError, ValueError):
             pass
     return max(temps) if temps else 0.0
+
+
+def cool_down(limit=None, wait=None, pause=5):
+    """Wait until the machine is cool enough. Returns the seconds waited, or None if it never cooled."""
+    limit, wait = COOL_START_C if limit is None else limit, COOL_WAIT_S if wait is None else wait
+    waited = 0
+    while hottest() >= limit:
+        if waited >= wait:
+            return None
+        time.sleep(pause)
+        waited += pause
+    return waited
 
 
 def manim(page, figure, work, name, extra, limit=900):
@@ -33,25 +48,33 @@ def main(page, out, wanted):
     figures, theme = [f["id"] for f in data["figures"]], data["theme"]
     os.makedirs(out, exist_ok=True)
     for fig in [f for f in figures if not wanted or f in wanted]:
+        waited = cool_down()
+        if waited is None:
+            print(f"STOPPED before {fig}: still {hottest():.0f}C after waiting {COOL_WAIT_S}s for {COOL_START_C}C. "
+                  f"Finished clips are safe. Run again later.", flush=True)
+            return 2
         work, t0, peak, stop = os.path.join(out, "_work"), time.time(), [hottest()], threading.Event()
+        start_temp = peak[0]
         threading.Thread(target=lambda: [peak.__setitem__(0, max(peak[0], hottest())) for _ in iter(lambda: stop.wait(1), True)],
                          daemon=True).start()
         try:
             master = manim(page, fig, work, fig, ["--transparent", "--format", "mov"])     # drawn once, lossless
             colour = "0x" + theme["background"].lstrip("#")
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c={colour}:s=1920x1080:r=25", "-i", master,
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", CONVERT_THREADS, "-filter_complex_threads", "1", "-f", "lavfi", "-i", f"color=c={colour}:s=1920x1080:r=25", "-i", master,
                             "-filter_complex", "[0][1]overlay=shortest=1,format=yuv420p", "-c:v", "libx264", "-crf", "16",
-                            "-preset", "medium", "-an", os.path.join(out, fig + "_solid.mp4")], check=True, timeout=900)
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", master, "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt",
-                            "yuva444p10le", "-vendor", "apl0", "-alpha_bits", "8", "-qscale:v", "9", "-an", os.path.join(out, fig + "_clear.mov")], check=True, timeout=900)
+                            "-preset", "medium", "-threads", CONVERT_THREADS, "-an", os.path.join(out, fig + "_solid.mp4")], check=True, timeout=900)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", CONVERT_THREADS, "-i", master, "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt",
+                            "yuva444p10le", "-vendor", "apl0", "-alpha_bits", "8", "-qscale:v", "9", "-threads", CONVERT_THREADS, "-an", os.path.join(out, fig + "_clear.mov")], check=True, timeout=900)
             state = "ok"
         except Exception as problem:            # one bad figure never stops the others
             state = "FAILED: " + str(problem).replace("\n", " ")[-300:]
         stop.set()
         shutil.rmtree(work, ignore_errors=True)
         mem = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024
-        print(f"{fig}: {state}  time={time.time() - t0:.0f}s  peak_memory={mem:.0f}MB  temp_peak={peak[0]:.0f}C", flush=True)
+        print(f"{fig}: {state}  cooled={waited}s  time={time.time() - t0:.0f}s  peak_memory={mem:.0f}MB  "
+              f"temp_start={start_temp:.0f}C  temp_peak={peak[0]:.0f}C", flush=True)
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3:])
+    sys.exit(main(sys.argv[1], sys.argv[2], sys.argv[3:]))
