@@ -1,0 +1,275 @@
+"""The Surface side of the `clips` command. The Mac calls it over SSH; it never calls the Mac.
+
+  python -m clips.run start <link> <name>   start a run in the background (refused while another run is active)
+  python -m clips.run status                the state of the run, in plain words
+  python -m clips.run poll                  the same for the Mac's collector, one fact per line
+  python -m clips.run collected <name> <figure>   the Mac has a proven copy: delete the Surface copy
+
+A run: download the page, fetch its fonts, read it, draw one figure at a time. Each finished clip is put in
+~/clips-work/<name>/ready and the run waits there, with no time limit, until the Mac has collected it."""
+import json, os, re, shutil, subprocess, sys, time, urllib.request
+
+ROOT = os.path.expanduser("~/clips-work")
+CURRENT = os.path.join(ROOT, "current")                        # holds the name of the latest run
+FONT_DIR = os.path.expanduser("~/.local/share/fonts/clips")
+BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Clips"}
+ACTIVE = ("starting", "downloading the page", "fetching the fonts", "reading the page", "cooling", "drawing", "drawn",
+          "waiting for the Mac")
+NAME_OK = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+
+def folder(name):
+    return os.path.join(ROOT, name)
+
+
+def load(name=None):
+    """The status of a run (the latest one when no name is given), or None."""
+    try:
+        name = name or open(CURRENT).read().strip()
+        return json.load(open(os.path.join(folder(name), "status.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def save(status):
+    status["updated"] = time.time()
+    path = os.path.join(folder(status["name"]), "status.json")
+    with open(path + ".part", "w", encoding="utf-8") as f:
+        json.dump(status, f, ensure_ascii=False, indent=1)
+    os.replace(path + ".part", path)
+
+
+def alive(pid):
+    """True only if that process is still a clips run (a number reused after a restart does not count)."""
+    try:
+        return b"clips.run" in open(f"/proc/{int(pid)}/cmdline", "rb").read()
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def condition(status):
+    """One word for the Mac: none, active, done, stopped, failed, or died (the run vanished without finishing)."""
+    if not status:
+        return "none"
+    if status["state"] in ACTIVE:
+        return "active" if alive(status.get("pid")) else "died"
+    return status["state"]
+
+
+def waiting_clips(name):
+    try:
+        return sorted(f[:-3] for f in os.listdir(os.path.join(folder(name), "ready")) if f.endswith(".ok"))
+    except OSError:
+        return []
+
+
+# ---------------------------------------------------------------- fonts
+
+def font_files(css):
+    """(file name, address) for every font in a Google Fonts style sheet."""
+    found = []
+    for block in re.findall(r"@font-face\s*\{(.*?)\}", css, flags=re.S):
+        family = re.search(r"font-family:\s*['\"]?([^;'\"]+)", block)
+        address = re.search(r"url\((https://[^)]+?\.(ttf|otf))\)", block)
+        if not family or not address:
+            continue
+        weight = (re.search(r"font-weight:\s*(\w+)", block) or [0, "400"])[1]
+        style = (re.search(r"font-style:\s*(\w+)", block) or [0, "normal"])[1]
+        base = re.sub(r"[^A-Za-z0-9]+", "", family.group(1))
+        found.append((f"{base}-{weight}-{style}.{address.group(2)}", address.group(1)))
+    return found
+
+
+def fetch_fonts(link, notes):
+    """Download the fonts named by the page's own font link. Ones already here are not downloaded again."""
+    if not link:
+        return
+    try:
+        # asked without a browser name, Google answers with plain .ttf files, which Manim can use
+        css = urllib.request.urlopen(urllib.request.Request(link, headers={"User-Agent": "Clips"}), timeout=60).read().decode("utf-8", "replace")
+        os.makedirs(FONT_DIR, exist_ok=True)
+        new = 0
+        for name, address in font_files(css):
+            path = os.path.join(FONT_DIR, name)
+            if os.path.exists(path):
+                continue
+            data = urllib.request.urlopen(urllib.request.Request(address, headers=BROWSER), timeout=120).read()
+            with open(path + ".part", "wb") as f:
+                f.write(data)
+            os.replace(path + ".part", path)
+            new += 1
+        if new:
+            subprocess.run(["fc-cache", "-f"], check=False, timeout=300)
+    except Exception as problem:
+        notes.append(f"The page's fonts could not be downloaded ({str(problem)[:120]}). Fonts already installed are used.")
+
+
+def missing_fonts(page):
+    """Fonts the clips use (figure titles and the texts inside figures) that this machine does not have."""
+    wanted = {page["theme"].get("heading_font")}
+    for fig in page["figures"]:
+        for step in fig["steps"]:
+            wanted.update(t.get("font") for t in step.get("texts", []))
+    try:
+        listing = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True, timeout=60).stdout.lower()
+    except Exception:
+        return []
+    have = {part.strip() for line in listing.splitlines() for part in line.split(",")}
+    generic = {"serif", "sans-serif", "monospace", "system-ui", "cursive", "inherit"}
+    return sorted(f for f in wanted if f and f.lower() not in have and f.lower() not in generic and not f.startswith("-"))
+
+
+# ---------------------------------------------------------------- the run
+
+def work(link, name):
+    here = folder(name)
+    status = load(name)
+    status["pid"] = os.getpid()
+    save(status)
+    from . import read_page, render
+    notes = status["notes"]
+
+    def step(state, **more):
+        status.update(state=state, **more)
+        status["temperature"] = round(render.hottest())
+        save(status)
+
+    try:
+        step("downloading the page")
+        raw = urllib.request.urlopen(urllib.request.Request(link, headers=BROWSER), timeout=60)
+        html = raw.read().decode(raw.headers.get_content_charset() or "utf-8", "replace")
+        with open(os.path.join(here, "page.html"), "w", encoding="utf-8") as f:
+            f.write(html)
+
+        step("reading the page")
+        page = read_page.read(html)
+        step("fetching the fonts")
+        fetch_fonts(page["theme"]["fonts_link"], notes)
+        for font in missing_fonts(page):
+            notes.append(f'The font "{font}" is not installed here; the clip uses a stand-in for it.')
+        for fig in page["figures"]:
+            if fig["not_drawn"]:
+                notes.append(f'{fig["id"]}: not drawn: {", ".join(fig["not_drawn"])}.')
+        json.dump(page, open(os.path.join(here, "page.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        status["figures"] = [f["id"] for f in page["figures"]]
+        if not page["figures"]:
+            step("done", result="No SVG figures were found on the page, so there are no clips.")
+            return 0
+
+        def tell(state, fig, number, total, line=None, ok=None):
+            if line:
+                status["lines"].append(line)
+                status["drawn" if ok else "failed_figures"].append(fig)
+            step(state, figure=fig, number=number, total=total)
+
+        code = render.main(os.path.join(here, "page.json"), os.path.join(here, "work"), [],
+                           ready=os.path.join(here, "ready"), tell=tell)
+        total, good = len(page["figures"]), len(status["drawn"])
+        if code:
+            step("stopped", result=f"Stopped: the Surface did not cool below {render.COOL_START_C} C in "
+                                   f"{render.COOL_WAIT_S // 60} minutes. {good} of {total} clips were drawn. Run it again later.")
+        else:
+            bad = status["failed_figures"]
+            step("done", result=f"{good} of {total} clips drawn." + (f" Failed: {', '.join(bad)}." if bad else ""))
+        return code
+    except Exception as problem:
+        step("failed", result=f"Failed while {status['state']}: {str(problem)[:200]}")
+        return 1
+    finally:
+        shutil.rmtree(os.path.join(here, "work"), ignore_errors=True)
+
+
+def start(link, name):
+    if not NAME_OK.match(name):
+        print(f"REFUSED the name {name!r} is not usable")
+        return 2
+    now = load()
+    if condition(now) == "active":
+        print(f"BUSY {now['name']}")
+        return 3
+    here = folder(name)
+    for old in ("work", "ready"):                               # a run of the same page starts clean
+        shutil.rmtree(os.path.join(here, old), ignore_errors=True)
+    os.makedirs(os.path.join(here, "ready"), exist_ok=True)
+    save({"name": name, "link": link, "pid": None, "state": "starting", "started": time.time(), "figure": "", "number": 0,
+          "total": 0, "figures": [], "drawn": [], "failed_figures": [], "lines": [], "notes": [], "result": "", "temperature": 0})
+    log = open(os.path.join(here, "run.log"), "w")
+    subprocess.Popen([sys.executable, "-m", "clips.run", "work", link, name], stdin=subprocess.DEVNULL,
+                             stdout=log, stderr=log, start_new_session=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    for _ in range(100):                                        # wait until the run has signed in, at most 10 s
+        if (load(name) or {}).get("pid"):
+            break
+        time.sleep(0.1)
+    else:
+        print("REFUSED the run did not start; see run.log on the Surface")
+        return 4
+    with open(CURRENT + ".part", "w") as f:
+        f.write(name)
+    os.replace(CURRENT + ".part", CURRENT)
+    print(f"STARTED {name}")
+    return 0
+
+
+def poll():
+    status = load()
+    print("STATE", condition(status))
+    if status:
+        print("NAME", status["name"])
+        print("FIGURES", *status["figures"])
+        print("RESULT", status["result"] or ("The run on the Surface ended without finishing. See ~/clips-work/"
+                                             f"{status['name']}/run.log on the Surface." if condition(status) == "died" else ""))
+        print("NOTES", len(status["notes"]))
+        for fig in waiting_clips(status["name"]):
+            print("READY", fig)
+    return 0
+
+
+def show():
+    from . import render
+    status = load()
+    if not status:
+        print("No run has been started yet.")
+        return 0
+    state, where = condition(status), ""
+    if status["total"]:
+        where = f" {status['figure']} ({status['number']} of {status['total']})"
+    words = {"active": status["state"] + (where if status["state"] in ("cooling", "drawing", "drawn", "waiting for the Mac") else ""),
+             "died": "ended without finishing (see run.log on the Surface)"}.get(state, state)
+    print(f"Page:     {status['name']}  ({status['link']})")
+    print(f"State:    {words}")
+    if status["result"]:
+        print(f"Result:   {status['result']}")
+    print(f"Started:  {time.strftime('%d %b %H:%M', time.localtime(status['started']))}")
+    print(f"Surface:  {render.hottest():.0f} C now")
+    waiting = waiting_clips(status["name"])
+    if waiting:
+        print(f"Waiting for the Mac to collect: {', '.join(waiting)}")
+    if status["lines"]:
+        print("Clips so far:")
+        for line in status["lines"]:
+            print("  " + line)
+    if status["notes"]:
+        print("Notes:")
+        for note in status["notes"]:
+            print("  " + note)
+    return 0
+
+
+def collected(name, fig):
+    if not NAME_OK.match(name) or not re.match(r"^[A-Za-z0-9_-]+$", fig):
+        return 2
+    for ending in ("_solid.mp4", "_clear.mov", ".ok"):
+        try:
+            os.remove(os.path.join(folder(name), "ready", fig + ending))
+        except OSError:
+            pass
+    print("DELETED", fig)
+    return 0
+
+
+if __name__ == "__main__":
+    commands = {"start": start, "work": work, "poll": poll, "status": show, "collected": collected}
+    if len(sys.argv) < 2 or sys.argv[1] not in commands:
+        sys.exit(__doc__)
+    os.makedirs(ROOT, exist_ok=True)
+    sys.exit(commands[sys.argv[1]](*sys.argv[2:]))

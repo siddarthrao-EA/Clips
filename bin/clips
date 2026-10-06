@@ -1,0 +1,141 @@
+#!/bin/zsh
+# clips: turn a web page into Manim clips. Typed on the Mac; the Surface does the drawing.
+#
+#   clips <link>     start a run for that page
+#   clips status     show what the run is doing
+#
+# A collector runs in the background on the Mac. It copies each finished clip to ~/Movies/Clips/<page name>/,
+# proves the copy with checksums, and only then deletes it from the Surface. The Surface draws the next clip
+# only after that, so if the Mac sleeps or is away, the run simply waits.
+
+set -u
+HOST=${CLIPS_HOST:-surface}
+DEST="$HOME/Movies/Clips"
+LOG="$DEST/clips.log"
+PIDFILE="$DEST/.collector.pid"
+ME=${0:A}
+REMOTE='cd ~/repos/Clips && ~/clips-env/bin/python -m clips.run'
+
+remote() { ssh -n -o ConnectTimeout=10 -o BatchMode=yes "$HOST" "$REMOTE $*" }
+field()  { print -r -- "$1" | awk -v k="$2" '$1==k { $1=""; sub(/^ /, ""); print }' }
+say()    { print -r -- "$(date '+%d %b %H:%M:%S')  $*" >> "$LOG" }
+notify() {
+  local text=${1//\\/}; text=${text//\"/\'}
+  osascript -e "display notification \"$text\" with title \"Clips\"" >/dev/null 2>&1
+  say "NOTIFIED: $1"
+}
+
+name_of() {          # the page name: the last part of the link, lower case; the site name if there is no last part
+  local rest=${1%%[\#?]*} last=""
+  rest=${rest#*://}
+  local site=${rest%%/*}
+  [[ $rest == */* ]] && last=${rest#*/}
+  while [[ $last == */ ]]; do last=${last%/}; done
+  last=${last##*/}
+  last=${last%.(html|htm|php)}
+  if [[ -z $last ]]; then
+    site=${site##*@}; site=${site%%:*}; site=${site#www.}
+    last=${site%%.*}
+  fi
+  last=${(L)last}
+  last=${last//[^a-z0-9_-]/-}
+  while [[ $last == -* ]]; do last=${last#-}; done
+  print -r -- "$last"
+}
+
+collector_running() { [[ -f $PIDFILE ]] && kill -0 "$(<$PIDFILE)" 2>/dev/null }
+start_collector()   { nohup "$ME" _collect >> "$LOG" 2>&1 &! }
+
+collect_one() {      # copy one clip, prove it, put it in place, then delete it from the Surface
+  local name=$1 fig=$2 dir="$DEST/$1" inbox="$DEST/$1/.incoming"
+  mkdir -p "$inbox" || return 1
+  rsync -a "${HOST}:clips-work/$name/ready/" "$inbox/" || return 1
+  [[ -f "$inbox/$fig.ok" ]] || return 1
+  if ! (cd "$inbox" && shasum -a 256 -c "$fig.ok" >/dev/null 2>&1); then
+    rm -f "$inbox/${fig}_solid.mp4" "$inbox/${fig}_clear.mov" "$inbox/$fig.ok"
+    say "$name $fig: the copy did not match the Surface's checksums; it will be copied again"
+    return 1
+  fi
+  mv -f "$inbox/${fig}_solid.mp4" "$inbox/${fig}_clear.mov" "$dir/" || return 1
+  rm -f "$inbox/$fig.ok"
+  remote collected "${(qq)name}" "${(qq)fig}" >/dev/null || return 1
+  say "$name $fig: copied, proven identical, deleted from the Surface"
+}
+
+collect() {          # the background collector; ends when the run has ended and nothing is left to fetch
+  if collector_running; then exit 0; fi
+  mkdir -p "$DEST"; print $$ > "$PIDFILE"
+  trap 'rm -f "$PIDFILE"' EXIT
+  local out state name fig took misses=0
+  while true; do
+    if ! out=$(remote poll 2>/dev/null); then sleep 30; continue; fi
+    state=$(field "$out" STATE); name=$(field "$out" NAME); took=0
+    for fig in ${(f)"$(field "$out" READY)"}; do
+      if collect_one "$name" "$fig"; then
+        took=1; misses=0
+      elif (( ++misses == 3 )); then      # one miss is normal after the Mac wakes; three in a row is a problem
+        notify "$name: $fig could not be collected yet. Still trying; the Surface is waiting."
+      fi
+    done
+    (( took )) && continue
+    [[ -n $(field "$out" READY) ]] && { sleep 15; continue }
+    if [[ $state != active && -z $(field "$out" READY) ]]; then
+      if [[ $state == done && -d "$DEST/$name" ]]; then        # clips of figures no longer on the page go, only now
+        local old id
+        for old in "$DEST/$name"/*_(solid.mp4|clear.mov)(N); do
+          id=${${old:t}%_*}
+          if [[ " $(field "$out" FIGURES) " != *" $id "* ]]; then rm -f "$old"; say "$name: removed ${old:t}, no longer on the page"; fi
+        done
+      fi
+      rmdir "$DEST/$name/.incoming" 2>/dev/null
+      local notes=$(field "$out" NOTES) result=$(field "$out" RESULT)
+      [[ ${notes:-0} != 0 ]] && result+=" $notes notes: see clips status."
+      [[ $state != none ]] && notify "$name: $result"
+      break
+    fi
+    sleep 15
+  done
+}
+
+case ${1:-} in
+  _collect) collect ;;
+  status)
+    mkdir -p "$DEST"
+    if ! out=$(remote status 2>/dev/null); then
+      print "The Surface cannot be reached right now (connection name: $HOST)."; exit 1
+    fi
+    print -r -- "$out"
+    poll=$(remote poll 2>/dev/null)
+    name=$(field "$poll" NAME)
+    if [[ -n $name ]]; then
+      files=("$DEST/$name"/*_(solid.mp4|clear.mov)(N))
+      print "On the Mac: ${#files} files in $DEST/$name"
+    fi
+    if collector_running; then
+      print "Collector: running"
+    elif [[ $(field "$poll" STATE) == active || -n $(field "$poll" READY) ]]; then
+      start_collector
+      print "Collector: was not running, started again"
+    else
+      print "Collector: not needed, no run is active"
+    fi ;;
+  http://*|https://*)
+    link=$1; name=$(name_of "$link")
+    if [[ -z $name ]]; then print "No page name can be made from that link."; exit 1; fi
+    mkdir -p "$DEST/$name"
+    if ! out=$(remote start "${(qq)link}" "${(qq)name}" 2>&1); then
+      case $out in
+        BUSY*)    print "A run is already active for \"${out#BUSY }\". Wait for it to end; clips status shows progress." ;;
+        REFUSED*) print "Not started: ${out#REFUSED }." ;;
+        *)        print "The Surface cannot be reached right now (connection name: $HOST)."; [[ -n $out ]] && print -r -- "$out" ;;
+      esac
+      exit 1
+    fi
+    say "$name: started for $link"
+    start_collector
+    print "Started \"$name\". Clips will arrive in $DEST/$name"
+    print "Progress: clips status" ;;
+  *)
+    print "Use:  clips <link>     start a run for a web page"
+    print "      clips status     show what the run is doing" ;;
+esac
