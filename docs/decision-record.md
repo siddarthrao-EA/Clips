@@ -163,3 +163,8 @@ Measured on 2026-10-08 (SLUDGE, `tools/measure_browser.py`, Surface idle, turbo 
 - **Temperature: 34 C at start, 37 C peak.**
 - **What it read from SLUDGE:** 114 parts (11 SVG figures, 9 tables, 11 persona cards, 10 ADR cards, 7 user-story cards, 9 pipeline steps, 15 call-outs, 6 stat labels, headings), each with position, size, colours, fonts. For the SVG shapes it returns the colours that come from the page's CSS classes (for example a white box with a grey outline), which is exactly what the reader misses today.
 - **Not yet checked:** that arrow heads and dashes come through from the CSS; that a page which draws itself with JavaScript (the `<canvas>` charts, the simulations) gives usable numbers; peak memory on a page much larger than SLUDGE.
+
+Decided 2026-10-08 (context: the clips go into longer videos Siddarth edits in Resolve, for a portfolio, client pitches and a YouTube channel; they must be error free):
+
+- **A clip looks exactly like the page.** The page stays the single source of truth. TOGAF, C4 or ArchiMate notation and any Google style apply to the pages Siddarth builds, not to the clips. Reason: a clip that differs from the published page would show two versions of one design, and choosing a symbol type for each box (ArchiMate) is a judgment the tool cannot make error free.
+- Not decided and not needed now: a separate style layer on top of the exact redraw. Raised as an option; revisit only if Siddarth asks, and only once he names the style system (Material Design, or a link to the guide he means).
