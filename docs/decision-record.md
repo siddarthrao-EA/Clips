@@ -168,3 +168,8 @@ Decided 2026-10-08 (context: the clips go into longer videos Siddarth edits in R
 
 - **A clip looks exactly like the page.** The page stays the single source of truth. TOGAF, C4 or ArchiMate notation and any Google style apply to the pages Siddarth builds, not to the clips. Reason: a clip that differs from the published page would show two versions of one design, and choosing a symbol type for each box (ArchiMate) is a judgment the tool cannot make error free.
 - Not decided and not needed now: a separate style layer on top of the exact redraw. Raised as an option; revisit only if Siddarth asks, and only once he names the style system (Material Design, or a link to the guide he means).
+
+Decided 2026-10-08, to be confirmed on a real clip in Resolve before it counts as settled (section 3 rule):
+
+- **A line chart (polyline) draws itself left to right in one stroke, then its labels and any dashed marker line fade in.** Soft start and end like arrows, about 2 s. Offered and not chosen: points appearing one by one with the line growing between them; the whole chart fading in at once.
+- **Style of every shape comes from the browser's computed style** (fill, stroke, width, dashes, arrow head), not from the shape's own attributes. SLUDGE's arrows are all straight lines drawn as `path` shapes; curved paths stay free curves as today.
