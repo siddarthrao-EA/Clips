@@ -151,5 +151,15 @@ Decided so far:
 
 Open, to settle before building:
 
-- **Memory, heat and time of the browser on the Surface are not measured.** Measure on one page before anything is built. Installing it needs a package (Playwright and Chromium) and possibly system libraries: ask first, never `sudo` without asking.
+- ~~Memory, heat and time of the browser on the Surface are not measured.~~ **Measured 2026-10-08, see below.**
 - How each kind of element is recognised, what each assembles like (a clip of each type must be watched in Resolve before its motion is settled), and the design of point 4.
+
+Measured on 2026-10-08 (SLUDGE, `tools/measure_browser.py`, Surface idle, turbo off):
+
+- **Installed:** Playwright 1.63.0 with Chromium Headless Shell 153 in `~/measure-env` (separate from `~/clips-env`, so Manim is untouched). About 114 MB download. Chromium started without `sudo` and without extra system libraries on Ubuntu 26.04.1.
+- **Firefox removed** from the Surface (snap and its system package) so Chromium is the only browser. Its data snapshot is kept by Ubuntu for about 31 days. Playwright cannot drive a system Firefox anyway.
+- **Load and read of the whole page: 13.1 s** (the wait for the network to go quiet dominates; the same page read locally took 3.4 s).
+- **Browser peak memory: 511 MB** (all Chromium processes added up). Manim peaks near 660 MB. They never run together.
+- **Temperature: 34 C at start, 37 C peak.**
+- **What it read from SLUDGE:** 114 parts (11 SVG figures, 9 tables, 11 persona cards, 10 ADR cards, 7 user-story cards, 9 pipeline steps, 15 call-outs, 6 stat labels, headings), each with position, size, colours, fonts. For the SVG shapes it returns the colours that come from the page's CSS classes (for example a white box with a grey outline), which is exactly what the reader misses today.
+- **Not yet checked:** that arrow heads and dashes come through from the CSS; that a page which draws itself with JavaScript (the `<canvas>` charts, the simulations) gives usable numbers; peak memory on a page much larger than SLUDGE.
