@@ -187,3 +187,13 @@ Checked 2026-10-08, off the Surface (a Linux machine with Manim 0.21.0 and Chrom
 - KnowledgeFlow (a page that styles shapes by attributes), reader with the browser against the old reader: 239 comparable steps, 0 differences.
 
 Not checked: a full 1080p run on the Surface (time, memory, heat); the transparent and solid files of the new shapes; the live link (blocked here); pages whose drawings are built by script; figure titles (the reader takes the last line of text before a figure, which on SLUDGE is the italic sentence, not "Fig. 1.1 - System Context"; not changed, needs a decision).
+
+## 14. Page sets (several linked pages in one project): design in progress (2026-10-08, not final, nothing built)
+
+Decided so far:
+
+- **Clips reads the published site, never the repo**, so which GitHub account holds the project does not matter.
+- **Finding the pages: option 1.** From the landing page Clips follows links to pages in the same folder of the same site (a project like `/SLUDGE/` stays inside `/SLUDGE/`), at most 2 levels deep, never leaves the site. Before any drawing it shows the list of pages it found; Siddarth approves it and adds by hand any page nothing links to. Most projects have a single index page; a few (for example The-Autonomous-HR, 11 pages: `index.html`, `page-02` to `page-10`, `page-glossary`) have several, all linked.
+- **Output is one folder per project**, named for the project (examples given: SLUDGE, AUTO-HR), not per page. Files inside are named by page and by kind and number of the item (examples given: page 1 Fig 1, Table 1).
+
+Open: where the project name comes from (the link gives `sludge` and `the-autonomous-hr`; section 2 says the page name always comes from the link, with no override); the exact file names; how a repeated menu or header is kept from being clipped on every page; what a page set run shows in `clips status`; pages that are plain images (the HR index embeds its architecture diagram as base64).
