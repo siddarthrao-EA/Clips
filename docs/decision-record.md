@@ -1,0 +1,139 @@
+# Clips: Decision Record, Rev 3 (2026-10-06, `clips` command working end to end)
+
+**Scope:** a small tool, separate from the Content Factory and sharing nothing with it. The Mac gives a web page link; the Surface turns everything worth showing on that page into separate silent Manim clips for DaVinci Resolve. The HP is not involved. HyperFrames is not used (raised again on 2026-10-06 and rejected again: Manim only).
+
+**Status:** figures and the `clips` command are built, tested and confirmed on the real machines. The rest of the design is final but not built. This record replaces Rev 2.
+
+**Changed since Rev 2:** sections 2 (four rows), 6 (one line), 7, 8, 9, 10, and the new sections 5a and 5b.
+
+---
+
+## 1. What a clip is
+
+- **Silent.** No audio track.
+- **Step-by-step assembly.** Every clip builds its design piece by piece and ends on a hold of the finished design.
+- 1920 x 1080, 25 frames per second. Length is set by content.
+- Two files per clip: `<name>_solid.mp4` (H.264 on the page's background colour) and `<name>_clear.mov` (ProRes 4444, transparent). **Confirmed transparent in Resolve 21.1 free.**
+- Looks like the page: colours and fonts are read from the page's own style sheet. A font that is not free is replaced by the closest free one and reported.
+- No typeset maths formulas. LaTeX is not installed.
+
+## 2. Decisions
+
+| Item | Decision |
+|---|---|
+| Control | Mac, command `clips`, over `ssh -n surface` |
+| Compute | Surface only, processor only |
+| Source | Always a web page link; the whole page |
+| **SVG figures** | **Redrawn exactly from the page's own code (positions, colours, text). No template, no model** |
+| Everything else | Tested Manim templates, drafted by `gemma4:e4b` (thinking off, one section per request). The model never writes Manim code |
+| Approval | A text file per page opens on the Mac. Siddarth edits or deletes lines, then runs `clips approve` |
+| Several pages | Waiting list: draft all pages, approve once, render all. **Until it is built, a second link during a run is refused with a message** |
+| Delivery | Each clip is copied to the Mac as soon as it is drawn, the copy is proven, then the Surface copy is deleted. **The Surface draws the next clip only after that** |
+| Mac folder | `~/Movies/Clips/<page name>/` |
+| **Page name** | **Always from the link: its last part, in lower case. If the link has no last part, the first part of the site name. No override** |
+| **Same page again** | **The new clips replace the old ones of the same name** |
+| Python on the Surface | `~/clips-env`, Python 3.12.14 through `uv`, Manim 0.21.0 |
+| Code | Repo `Clips`. On the Mac at `~/repos/Clips` (git, 4 commits), on the Surface at `~/repos/Clips` (plain copy by rsync). **Not on GitHub yet** |
+
+## 3. Motion standard (approved on test clips, 2026-10-06)
+
+| Piece | Motion |
+|---|---|
+| Title | Fades in with a small downward settle, 1.3 s, starts at once and settles gently |
+| Box | Pure fade, no slide. Parts arrive in order (outline, then each text), each part 1.18 s with a soft start and end, each starting 35% into the one before. A box with a label and one text takes 2.0 s |
+| Arrow | Grows from its start, 0.9 s, soft start and end. Dashed arrows are drawn along their length |
+| Loose labels | Same fade as box parts |
+| Final hold | 3.0 s |
+
+Rejected on the way: 0.7 s steps ("jerky"); boxes that start fast and slide in ("blurting").
+
+## 4. Order of assembly in a figure (final)
+
+1. Boxes keep the order of the figure's code.
+2. **Each arrow appears just before the box it leads to**, wherever it sits in the code. An arrow pointing back to an earlier box appears straight after the box it leaves.
+3. A label sitting on an arrow (within 20 figure units of its line) travels with the arrow.
+4. Notes not on an arrow, and free curves, stay where the code has them.
+5. A text belongs to a box when it follows that box's rectangle in the code and lies inside it.
+
+## 5. How a clip is made
+
+- The figure is drawn **once** by Manim as a lossless transparent master. Both files are made from that master with FFmpeg, so they are frame-identical.
+- Solid: the master laid over the page's background colour, `libx264 -crf 16`.
+- Transparent: `prores_ks -profile:v 4444 -alpha_bits 8 -qscale:v 9`. About 3.3 MB per second of clip (73 to 231 MB for the three VaultRAG figures).
+- Manim's scratch files are deleted after each clip.
+
+## 5a. The `clips` command (decided and built 2026-10-06)
+
+| Point | Decision |
+|---|---|
+| Commands | `clips <link>` starts a run. `clips status` shows it. Nothing else; `clips stop` was offered and not asked for |
+| Where it lives | `bin/clips` in the Clips repo, a zsh script. Found through one line in `~/.zshrc` that adds `~/repos/Clips/bin` to the path |
+| Where the run lives | On the Surface, detached from the SSH call, so the Mac sleeping or leaving the network cannot kill a drawing in progress |
+| Mac asleep or away | **The Surface pauses.** It starts the next figure only when its hand-over folder is empty. No time limit on the wait |
+| Who talks to whom | Only the Mac calls the Surface. The Surface never calls the Mac |
+| Collector | A background process on the Mac, started by `clips`. Every 15 s it asks the Surface what is ready. If it is not running while a run is active, `clips status` starts it again |
+| Notifications | One banner at the end of a run, and one at once if something fails or stops. Not one per clip |
+| Replacing | A new clip overwrites the old one of the same name on arrival. Clips of figures no longer on the page are removed only at the end of a successful run. A figure that failed keeps its old clip |
+| Failures | A failed figure is reported and the run continues. If the Surface cannot cool down, the run stops and reports |
+| Log | `~/Movies/Clips/clips.log` on the Mac. On the Surface, `~/clips-work/<name>/run.log` |
+
+## 5b. How delivery is proven
+
+- A clip's two files are made in a work folder. Only when both are complete are they moved to `~/clips-work/<name>/ready/`, and a list of their SHA-256 checksums (`<figure>.ok`) is written last. The Mac acts only on a clip whose list exists, so it never sees a half-written file.
+- The Mac copies the folder into `~/Movies/Clips/<name>/.incoming/`, checks both files against the list, moves them into place, and only then tells the Surface to delete its copy.
+- A copy that does not match is thrown away and copied again; the Surface keeps waiting. Three misses in a row raise a banner (one miss is normal after the Mac wakes).
+- At most one finished clip is ever on the Surface.
+
+## 6. Hardware rules for the Surface (measured, 2026-10-06)
+
+- Surface Laptop 2, i5-8250U, 7.2 GB memory, 4 GB swap, Ubuntu 26.04.1. Connection name on the Mac: `surface`.
+- **Turbo is permanently off** (`/etc/systemd/system/no-turbo.service`, enabled). Turbo was the cause of the heat: peaks fell from 71 to 82 °C to 45 to 51 °C. Cost: rendering takes about 2.3 s per second of clip instead of 1.0; Gemma writes 5.2 tokens per second instead of 6.6.
+- **Lid closed keeps running on mains only** (`/etc/systemd/logind.conf.d/clips-lid.conf`, `HandleLidSwitchExternalPower=ignore`). On battery a closed lid still means sleep. Measured closed: 47, 49, 48 °C, the same as open. Keep the hinge edge clear and the charger connected.
+- **Cool-down guard:** a clip starts only below 60 °C; if not cool after 10 minutes the run stops and reports. With turbo off it has never had to wait.
+- **Conversions use 2 threads.** Open item: settle by one measurement (2 threads against all threads), not by guess.
+- Gemma and Manim never run together. `gemma4:e4b` loaded leaves 1.4 GB free (5.8 GB used, swap untouched, context 4,096). Manim peaks near 660 MB.
+- Every SSH call uses `-n`, except ones that need a password (`-t`) or pipe a file in. The `clips` command also uses `BatchMode=yes` and a 10 s connection limit.
+
+## 7. Measured on VaultRAG (turbo off)
+
+Drawing, run through the `clips` command on 2026-10-06 (the same as Rev 2 within 2 s):
+
+| Figure | Steps | Clip | Render | Peak memory | Peak |
+|---|---|---|---|---|---|
+| Figure 1, failure chain | 6 boxes, 5 arrows, notes | 27 s | 62 s | 660 MB | 45 °C |
+| Figure 2, architecture | 16 boxes, 7 arrows, curve | 51 s | 124 s | 660 MB | 48 °C |
+| Figure 3 in the tool's numbering (Figure 6 on the page), deployment flow | 4 boxes, 3 arrows, 3 labels | 25 s | 64 s | 660 MB | 46 °C |
+
+The whole run, from the command to the final banner: **9 min 23 s** (17:27:04 to 17:36:27). Drawing was 4 min 10 s of that. The rest is the hand-over: checksum on the Surface, copy, checksum on the Mac, and up to 15 s of waiting for the collector's next look. From the log, roughly 77 s for figure 1 (this includes downloading and reading the page), 151 s for figure 2, 68 s for figure 3. No cool-down waits.
+
+## 8. Built
+
+- `clips/read_page.py`: theme (background, text colour, body and heading fonts, the Google Fonts link) and SVG figures, with the arrow ordering of section 4.
+- `clips/draw_figure.py`: the exact redraw. Motion values of section 3 are constants at the top.
+- `clips/render.py`: one master per figure, both output files, heat guards, one line of measurements per clip. **New:** the hand-over folder, the checksum list, and the wait until the Mac has collected. Running it by hand without a hand-over folder still works as before.
+- **`clips/run.py` (new):** the Surface side of the command. `start` (refuses while a run is active), `status`, `poll` (for the collector), `collected` (deletes a proven clip). Downloads the page, fetches the fonts from the page's own Google Fonts link into `~/.local/share/fonts/clips`, reads, draws. Keeps `~/clips-work/<name>/status.json` and `~/clips-work/current`.
+- **`bin/clips` (new):** the Mac command and its collector.
+
+## 9. Not built, in agreed order
+
+1. Templates for what is not a figure: title, number card, timeline, bar chart, comparison, table reveal. (Chain and layered architecture are only needed for pages whose figures are not SVG.) **Next.**
+2. Gemma drafting, the Python check that every number and label is on the page, and the approval file with `clips approve`.
+3. The waiting list.
+4. The GitHub repo. Ask how the other two repos are connected (the Mac's SSH settings have a `github-ea` name); do not guess.
+
+## 10. Unproven or open
+
+- **Font download from a page's own link.** It raised no problem on the real run, but VaultRAG's fonts were already on the Surface, so a fresh download has not been seen to work. First page with different fonts will show it. If it fails, the run continues with installed fonts and says so under Notes.
+- **Replacing a font that is not free by the closest free one** (section 1) is not built. Today the run only reports a font the clips need that is not installed.
+- **Hand-over time.** It is about as long as the drawing. Not known how it splits between checksums and the network. Measure before changing anything.
+- **Mac sleep during a real run** has not been tried on the real machines. The pause was tested in the chat by killing the collector: the Surface finished its figure and waited, and `clips status` restarted the collector.
+- A link containing `?` or `&` must be typed inside single quotes, or zsh stops the line.
+- The quality and speed of Gemma's drafts (estimate 45 to 90 minutes for a page like VaultRAG with turbo off).
+- Whether a context of 4,096 tokens is enough for the longest sections.
+- The reader on any page other than VaultRAG. SVG shapes it does not draw yet (circles, polygons, images) are listed per figure as `not drawn` and now appear under Notes in `clips status`.
+- Figures that are plain images: no rule yet.
+- The transparent file reports its pixel format as 12-bit (`yuva444p12le`). It was like this before this session and Resolve accepts it; noted only so nobody is surprised.
+
+## 11. Known page issue, not a tool fault
+
+In Figure 6 of the page the label "same code, swapped endpoint" is wider than the gap it sits in, so the fourth box covers its end, on the page and in the clip.
