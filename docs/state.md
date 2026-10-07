@@ -9,9 +9,11 @@
 
 ## Next task
 
-**Run SLUDGE on the Surface and check the new diagram clips in Resolve** (design and build of item 3 are done, decision record sections 12 and 13). Send the code first (`git pull` on the Mac, then the rsync line in CLAUDE.md), then `clips 'https://raosiddharthp.github.io/SLUDGE/'`. Watch: the line charts (figures 8 and 9), the timeline (figure 5), the boxes and arrows (figure 1). The motion of the new shapes counts as settled only after that.
+**Try the new code on the real machines.** Send it (`git pull` on the Mac, then the rsync line in CLAUDE.md), then:
+1. `clips 'https://raosiddharthp.github.io/SLUDGE/'` (one page): watch figures 1, 5, 8 and 9 in Resolve (new diagram reader, section 13). Clip names are now `page01_fig01_system-context` style.
+2. `clips 'https://raosiddharthp.github.io/The-Autonomous-HR/'` (11 pages): check the page list it shows before you answer `y` (section 15). The landing page has no SVG, so expect notes and few clips until HTML elements are built.
 
-Then, in the agreed order: charts that are not SVG (item 1), HTML elements such as tables, cards and stat strips (item 2), the simulation (item 4, needs its own design). Open decision: figure titles (the reader takes the last line before a figure).
+Then, in the agreed order: charts that are not SVG (item 1), HTML elements such as tables, cards and stat strips (item 2), the simulation (item 4, needs its own design). Open decisions: figure titles (the reader takes the last line before a figure); pictures embedded as images (the HR index embeds its architecture diagram as base64).
 
 ## State of the machines
 

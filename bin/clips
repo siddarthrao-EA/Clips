@@ -1,7 +1,7 @@
 #!/bin/zsh
 # clips: turn a web page into Manim clips. Typed on the Mac; the Surface does the drawing.
 #
-#   clips <link>     start a run for that page
+#   clips <link>     start a run for that page, or for every page of the project it leads (the list is shown first)
 #   clips status     show what the run is doing
 #
 # A collector runs in the background on the Mac. It copies each finished clip to ~/Movies/Clips/<page name>/,
@@ -122,8 +122,32 @@ case ${1:-} in
   http://*|https://*)
     link=$1; name=$(name_of "$link")
     if [[ -z $name ]]; then print "No page name can be made from that link."; exit 1; fi
+    if ! found=$(remote discover "${(qq)link}" 2>&1); then
+      print "The Surface cannot be reached right now (connection name: $HOST)."; [[ -n $found ]] && print -r -- "$found"; exit 1
+    fi
+    if [[ -n $(field "$found" ERROR) ]]; then print -r -- "$(field "$found" ERROR)"; exit 1; fi
+    pages=(${(f)"$(field "$found" PAGE)"})
+    if [[ -n $(field "$found" CAPPED) ]]; then
+      print "More than $(field "$found" CAPPED) pages were found for \"$name\". Nothing was started."
+      exit 1
+    fi
+    (( ${#pages} )) || pages=("$link")
+    if (( ${#pages} > 1 )); then          # a project of several pages: the list is approved before anything is drawn
+      while true; do
+        print "\"$name\": ${#pages} pages found:"
+        n=0; for page in $pages; do (( n++ )); printf '  %2d  %s\n' $n "$page"; done
+        if [[ ! -t 0 ]]; then print "Run this in Terminal to approve the list."; exit 1; fi
+        read -r "answer?Start? (y = yes, n = no, or paste a link to add a page): " || exit 1
+        case $answer in
+          y|Y|yes) break ;;
+          n|N|no|"") print "Not started."; exit 0 ;;
+          http://*|https://*) answer=${answer%%\#*}; [[ " $pages " == *" $answer "* ]] || pages+=("$answer") ;;
+          *) print "Type y, n, or a link." ;;
+        esac
+      done
+    fi
     mkdir -p "$DEST/$name"
-    if ! out=$(remote start "${(qq)link}" "${(qq)name}" 2>&1); then
+    if ! out=$(remote start "${(qq)link}" "${(qq)name}" ${(qq)pages[@]} 2>&1); then
       case $out in
         BUSY*)    print "A run is already active for \"${out#BUSY }\". Wait for it to end; clips status shows progress." ;;
         REFUSED*) print "Not started: ${out#REFUSED }." ;;
@@ -131,9 +155,9 @@ case ${1:-} in
       esac
       exit 1
     fi
-    say "$name: started for $link"
+    say "$name: started for $link (${#pages} pages)"
     start_collector
-    print "Started \"$name\". Clips will arrive in $DEST/$name"
+    print "Started \"$name\" (${#pages} pages). Clips will arrive in $DEST/$name"
     print "Progress: clips status" ;;
   *)
     print "Use:  clips <link>     start a run for a web page"

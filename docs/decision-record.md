@@ -201,3 +201,15 @@ Decided so far:
 - **File names:** `page<NN>_<kind><NN>_<short-name>_solid.mp4` and `..._clear.mov`, for example `page01_fig01_system-context_solid.mp4`. The page number comes from the page's file name (`page-08.html` is page 8; `index.html` or a single page is page 1); the item number is the order on the page; the short name is made from the figure's own label, or from its heading when it has no label (chosen 2026-10-08 over order only and over the page's own label). Tables, cards and other kinds follow the same pattern when they are built.
 
 Open: how a repeated menu or header is kept from being clipped on every page; what a page set run shows in `clips status`; pages that are plain images (the HR index embeds its architecture diagram as base64).
+
+## 15. Built 2026-10-08: page sets (section 14 as designed)
+
+- `clips/pages.py`: finds the pages of a project (landing page plus links in the same folder of the same site, 2 clicks deep, at most 30), numbers them (from the file name; the landing page is 1; a page without a number such as `page-glossary` takes the next free number after the highest), and makes clip names (`page07_fig01_agent-topology`).
+- `bin/clips`: `clips <link>` asks the Surface for the page list. One page: starts at once. Several pages: prints the list and asks in Terminal `Start? (y, n, or paste a link to add a page)`; nothing is drawn before `y`. More than 30 pages: nothing is started. A link that cannot be read is reported and nothing is started.
+- `clips/run.py`: `discover`, and `start` with the approved page list. All pages are downloaded and read first (so the full list of clips is known), then drawn page by page. A page that cannot be downloaded is skipped and listed under Notes. `clips status` shows `page 03 (3 of 11), <clip name> (n of total)`.
+- `clips/render.py`: output names come from the figure's `file` name.
+- Naming is the one chosen in section 14. **A run of an older page (for example VaultRAG) now makes `page01_fig01_...` names, and at the end of a successful run the old `figure-NN` files in that folder are removed as "no longer on the page" (the existing rule).**
+
+Checked 2026-10-08 on the machine that built it (Linux, Manim 0.21.0, Chromium, zsh), with a local test site of three pages standing in for the web and a stand-in for `ssh` that runs the Surface side on the same machine: prompt (`x` refused, `y` accepted, `n` stops, a link is added without duplicating, no terminal stops), list of three pages, three clips drawn, copied, proven identical and deleted, correct file names, old files removed at the end, a missing link reported. 8 unit tests of `pages.py` (`python3 -m unittest tests.test_pages`).
+
+Not checked: the real Surface and Mac (real `ssh`, macOS `shasum`, notifications); a real multi-page site such as The-Autonomous-HR (the web is not reachable from the build machine); the 30-page limit end to end (only in a unit test); heat, memory and time of a long run.

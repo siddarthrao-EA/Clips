@@ -7,6 +7,7 @@ Built so far (2026-10-06):
 
 - `clips/read_page.py`: reads a saved page; finds its colours, fonts and SVG figures. Writes `page.json`.
 - `clips/browser_read.py`: opens the page in headless Chromium (run with `~/measure-env/bin/python`) and records the style the page's CSS gives each shape.
+- `clips/pages.py`: finds the pages of a project from its landing page, numbers them, names the clips.
 - `clips/draw_figure.py`: redraws one figure exactly as on the page (boxes, arrows, circles, line charts, markers), assembling in the order of the figure's code.
 - `clips/render.py`: draws each figure once, then makes a solid MP4 and a transparent ProRes 4444 from that drawing.
 
@@ -16,7 +17,8 @@ Built so far (2026-10-06):
 
 Use, typed on the Mac:
 
-    clips <link>      start a run; clips arrive in ~/Movies/Clips/<page name>/
+    clips <link>      start a run; for a project of several pages the list is shown for approval first;
+                      clips arrive in ~/Movies/Clips/<project name>/ as page01_fig01_<name>_solid.mp4 and _clear.mov
     clips status      what the run is doing
 
 The page name is the last part of the link in lower case (the site name if there is none). A link that contains

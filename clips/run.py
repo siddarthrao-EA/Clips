@@ -1,6 +1,7 @@
 """The Surface side of the `clips` command. The Mac calls it over SSH; it never calls the Mac.
 
-  python -m clips.run start <link> <name>   start a run in the background (refused while another run is active)
+  python -m clips.run discover <link>       list the pages of the project that starts at this link
+  python -m clips.run start <link> <name> [page ...]   start a run in the background (refused while another run is active)
   python -m clips.run status                the state of the run, in plain words
   python -m clips.run poll                  the same for the Mac's collector, one fact per line
   python -m clips.run collected <name> <figure>   the Mac has a proven copy: delete the Surface copy
@@ -142,12 +143,19 @@ def browser_styles(link, here, notes):
 
 # ---------------------------------------------------------------- the run
 
-def work(link, name):
+def download(address):
+    raw = urllib.request.urlopen(urllib.request.Request(address, headers=BROWSER), timeout=60)
+    return raw.read().decode(raw.headers.get_content_charset() or "utf-8", "replace")
+
+
+def work(link, name, *addresses):
+    """One run: every page of the project is downloaded and read first (so the whole list of clips is known), then the
+    figures are drawn page by page, one at a time."""
     here = folder(name)
     status = load(name)
     status["pid"] = os.getpid()
     save(status)
-    from . import read_page, render
+    from . import pages as pagelist, read_page, render
     notes = status["notes"]
 
     def step(state, **more):
@@ -156,37 +164,56 @@ def work(link, name):
         save(status)
 
     try:
-        step("downloading the page")
-        raw = urllib.request.urlopen(urllib.request.Request(link, headers=BROWSER), timeout=60)
-        html = raw.read().decode(raw.headers.get_content_charset() or "utf-8", "replace")
-        with open(os.path.join(here, "page.html"), "w", encoding="utf-8") as f:
-            f.write(html)
-
-        step("reading the page")
-        page = read_page.read(html, browser_styles(link, here, notes))
-        notes.extend(page.pop("notes", []))
-        step("fetching the fonts")
-        fetch_fonts(page["theme"]["fonts_link"], notes)
-        for font in missing_fonts(page):
-            notes.append(f'The font "{font}" is not installed here; the clip uses a stand-in for it.')
-        for fig in page["figures"]:
-            if fig["not_drawn"]:
-                notes.append(f'{fig["id"]}: not drawn: {", ".join(fig["not_drawn"])}.')
-        json.dump(page, open(os.path.join(here, "page.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-        status["figures"] = [f["id"] for f in page["figures"]]
-        if not page["figures"]:
-            step("done", result="No SVG figures were found on the page, so there are no clips.")
+        project = pagelist.numbered([pagelist.normal(a) for a in addresses] or [pagelist.normal(link)])
+        read = []                                               # (page number, place in the list, page.json path, figures on it)
+        for position, (number, address) in enumerate(project, 1):
+            label = f"page {number:02d}: " if len(project) > 1 else ""
+            step("downloading the page", page=number, position=position)
+            try:
+                html = download(address)
+            except Exception as problem:
+                notes.append(f"{label}{address} could not be downloaded ({str(problem)[:100]}); it was skipped.")
+                continue
+            if len(project) == 1 or position == 1:
+                with open(os.path.join(here, "page.html"), "w", encoding="utf-8") as f:
+                    f.write(html)
+            step("reading the page")
+            page = read_page.read(html, browser_styles(address, here, notes))
+            notes.extend(label + n for n in page.pop("notes", []))
+            step("fetching the fonts")
+            fetch_fonts(page["theme"]["fonts_link"], notes)
+            for font in missing_fonts(page):
+                notes.append(f'{label}The font "{font}" is not installed here; the clip uses a stand-in for it.')
+            for fig in page["figures"]:
+                fig["file"] = pagelist.file_name(number, fig)
+                if fig["not_drawn"]:
+                    notes.append(f'{label}{fig["id"]}: not drawn: {", ".join(fig["not_drawn"])}.')
+            path = os.path.join(here, f"page{number:02d}.json")
+            json.dump(page, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            if page["figures"]:
+                read.append((number, position, path, page["figures"]))
+        status["figures"] = [f["file"] for _, _, _, figs in read for f in figs]
+        total = len(status["figures"])
+        if not total:
+            step("done", result="No figures were found on the page, so there are no clips." if len(project) == 1
+                 else f"No figures were found on any of the {len(project)} pages, so there are no clips.")
             return 0
 
-        def tell(state, fig, number, total, line=None, ok=None):
-            if line:
-                status["lines"].append(line)
-                status["drawn" if ok else "failed_figures"].append(fig)
-            step(state, figure=fig, number=number, total=total)
+        done, code = 0, 0
+        for number, position, path, figs in read:
+            offset = done
 
-        code = render.main(os.path.join(here, "page.json"), os.path.join(here, "work"), [],
-                           ready=os.path.join(here, "ready"), tell=tell)
-        total, good = len(page["figures"]), len(status["drawn"])
+            def tell(state, fig, n, _total, line=None, ok=None):
+                if line:
+                    status["lines"].append(line)
+                    status["drawn" if ok else "failed_figures"].append(fig)
+                step(state, figure=fig, number=offset + n, total=total, page=number, position=position)
+
+            code = render.main(path, os.path.join(here, "work"), [], ready=os.path.join(here, "ready"), tell=tell)
+            if code:
+                break
+            done += len(figs)
+        good = len(status["drawn"])
         if code:
             step("stopped", result=f"Stopped: the Surface did not cool below {render.COOL_START_C} C in "
                                    f"{render.COOL_WAIT_S // 60} minutes. {good} of {total} clips were drawn. Run it again later.")
@@ -201,7 +228,24 @@ def work(link, name):
         shutil.rmtree(os.path.join(here, "work"), ignore_errors=True)
 
 
-def start(link, name):
+def discover(link):
+    """For the Mac: the pages of the project that starts at this link, one per line (PAGE <address>), then CAPPED if there
+    are more than the limit, or ERROR <why> if the landing page could not be read."""
+    from . import pages as pagelist
+    found, capped, problems = pagelist.discover(link, download)
+    if not found:
+        print("ERROR the page could not be read: " + (problems[0] if problems else link))
+        return 0
+    for address in found:
+        print("PAGE", address)
+    if capped:
+        print("CAPPED", pagelist.MAX_PAGES)
+    for problem in problems:
+        print("SKIPPED", problem)
+    return 0
+
+
+def start(link, name, *addresses):
     if not NAME_OK.match(name):
         print(f"REFUSED the name {name!r} is not usable")
         return 2
@@ -213,10 +257,10 @@ def start(link, name):
     for old in ("work", "ready"):                               # a run of the same page starts clean
         shutil.rmtree(os.path.join(here, old), ignore_errors=True)
     os.makedirs(os.path.join(here, "ready"), exist_ok=True)
-    save({"name": name, "link": link, "pid": None, "state": "starting", "started": time.time(), "figure": "", "number": 0,
+    save({"name": name, "link": link, "pages": list(addresses), "pid": None, "state": "starting", "started": time.time(), "figure": "", "number": 0,
           "total": 0, "figures": [], "drawn": [], "failed_figures": [], "lines": [], "notes": [], "result": "", "temperature": 0})
     log = open(os.path.join(here, "run.log"), "w")
-    subprocess.Popen([sys.executable, "-m", "clips.run", "work", link, name], stdin=subprocess.DEVNULL,
+    subprocess.Popen([sys.executable, "-m", "clips.run", "work", link, name, *addresses], stdin=subprocess.DEVNULL,
                              stdout=log, stderr=log, start_new_session=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     for _ in range(100):                                        # wait until the run has signed in, at most 10 s
         if (load(name) or {}).get("pid"):
@@ -255,9 +299,16 @@ def show():
     state, where = condition(status), ""
     if status["total"]:
         where = f" {status['figure']} ({status['number']} of {status['total']})"
-    words = {"active": status["state"] + (where if status["state"] in ("cooling", "drawing", "drawn", "waiting for the Mac") else ""),
+    many = len(status.get("pages") or []) > 1 and status.get("position")
+    if many and status["state"] in ("downloading the page", "reading the page", "fetching the fonts"):
+        where = f" {status['position']} of {len(status['pages'])}"
+    elif many:
+        where = f" page {status['page']:02d} ({status['position']} of {len(status['pages'])})," + where
+    words = {"active": status["state"] + (where if status["state"] in ("cooling", "drawing", "drawn", "waiting for the Mac", "downloading the page", "reading the page", "fetching the fonts") else ""),
              "died": "ended without finishing (see run.log on the Surface)"}.get(state, state)
     print(f"Page:     {status['name']}  ({status['link']})")
+    if len(status.get("pages") or []) > 1:
+        print(f"Pages:    {len(status['pages'])} in this project")
     print(f"State:    {words}")
     if status["result"]:
         print(f"Result:   {status['result']}")
@@ -290,7 +341,7 @@ def collected(name, fig):
 
 
 if __name__ == "__main__":
-    commands = {"start": start, "work": work, "poll": poll, "status": show, "collected": collected}
+    commands = {"start": start, "work": work, "poll": poll, "status": show, "collected": collected, "discover": discover}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     os.makedirs(ROOT, exist_ok=True)

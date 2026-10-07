@@ -76,20 +76,22 @@ def main(page, out, wanted, ready=None, tell=None):
     tell = tell or (lambda *a, **k: None)
     data = json.load(open(page, encoding="utf-8"))
     figures, theme = [f["id"] for f in data["figures"]], data["theme"]
+    names = {f["id"]: f.get("file", f["id"]) for f in data["figures"]}      # the name of a clip's files (page07_fig01_...)
     os.makedirs(out, exist_ok=True)
     todo = [f for f in figures if not wanted or f in wanted]
     for number, fig in enumerate(todo, 1):
+        shown = names[fig]
         if ready and os.listdir(ready):
-            tell("waiting for the Mac", fig, number, len(todo))
+            tell("waiting for the Mac", shown, number, len(todo))
             wait_collected(ready)
-        tell("cooling", fig, number, len(todo))
+        tell("cooling", shown, number, len(todo))
         waited = cool_down()
         if waited is None:
-            tell("stopped", fig, number, len(todo))
-            print(f"STOPPED before {fig}: still {hottest():.0f}C after waiting {COOL_WAIT_S}s for {COOL_START_C}C. "
+            tell("stopped", shown, number, len(todo))
+            print(f"STOPPED before {shown}: still {hottest():.0f}C after waiting {COOL_WAIT_S}s for {COOL_START_C}C. "
                   f"Finished clips are safe. Run again later.", flush=True)
             return 2
-        tell("drawing", fig, number, len(todo))
+        tell("drawing", shown, number, len(todo))
         work, t0, peak, stop = os.path.join(out, "_work"), time.time(), [hottest()], threading.Event()
         start_temp = peak[0]
         threading.Thread(target=lambda: [peak.__setitem__(0, max(peak[0], hottest())) for _ in iter(lambda: stop.wait(1), True)],
@@ -99,23 +101,23 @@ def main(page, out, wanted, ready=None, tell=None):
             colour = "0x" + theme["background"].lstrip("#")
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", CONVERT_THREADS, "-filter_complex_threads", "1", "-f", "lavfi", "-i", f"color=c={colour}:s=1920x1080:r=25", "-i", master,
                             "-filter_complex", "[0][1]overlay=shortest=1,format=yuv420p", "-c:v", "libx264", "-crf", "16",
-                            "-preset", "medium", "-threads", CONVERT_THREADS, "-an", os.path.join(out, fig + "_solid.mp4")], check=True, timeout=900)
+                            "-preset", "medium", "-threads", CONVERT_THREADS, "-an", os.path.join(out, shown + "_solid.mp4")], check=True, timeout=900)
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", CONVERT_THREADS, "-i", master, "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt",
-                            "yuva444p10le", "-vendor", "apl0", "-alpha_bits", "8", "-qscale:v", "9", "-threads", CONVERT_THREADS, "-an", os.path.join(out, fig + "_clear.mov")], check=True, timeout=900)
+                            "yuva444p10le", "-vendor", "apl0", "-alpha_bits", "8", "-qscale:v", "9", "-threads", CONVERT_THREADS, "-an", os.path.join(out, shown + "_clear.mov")], check=True, timeout=900)
             if ready:
-                hand_over(out, ready, fig)
+                hand_over(out, ready, shown)
             state = "ok"
         except Exception as problem:            # one bad figure never stops the others
             state = "FAILED: " + str(problem).replace("\n", " ")[-300:]
         stop.set()
         shutil.rmtree(work, ignore_errors=True)
         mem = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024
-        line = (f"{fig}: {state}  cooled={waited}s  time={time.time() - t0:.0f}s  peak_memory={mem:.0f}MB  "
+        line = (f"{shown}: {state}  cooled={waited}s  time={time.time() - t0:.0f}s  peak_memory={mem:.0f}MB  "
                 f"temp_start={start_temp:.0f}C  temp_peak={peak[0]:.0f}C")
         print(line, flush=True)
-        tell("drawn", fig, number, len(todo), line=line, ok=state == "ok")
+        tell("drawn", shown, number, len(todo), line=line, ok=state == "ok")
     if ready and os.listdir(ready):
-        tell("waiting for the Mac", todo[-1], len(todo), len(todo))
+        tell("waiting for the Mac", names[todo[-1]], len(todo), len(todo))
         wait_collected(ready)
     return 0
 
