@@ -137,3 +137,19 @@ The whole run, from the command to the final banner: **9 min 23 s** (17:27:04 to
 ## 11. Known page issue, not a tool fault
 
 In Figure 6 of the page the label "same code, swapped endpoint" is wider than the gap it sits in, so the fourth box covers its end, on the page and in the clip.
+
+## 12. Beyond SVG figures: design in progress (2026-10-08, not final, nothing built)
+
+Decided so far:
+
+- **Goal.** One link from the Mac produces clips for four kinds of content: (1) charts, graphs and time series; (2) tables, cards, call-outs and stat strips; (3) process, architecture and other diagrams; (4) the page's simulation. Siddarth has about 20 pages like this, some with several pages (for example The-Autonomous-HR).
+- **Why this is needed.** The Autonomous-HR page has no SVG at all (run of 2026-10-08: "No SVG figures were found"). SLUDGE has 11 SVG figures, but they take their colours from the page's CSS classes, which the reader ignores, so boxes, text and arrows would come out wrong.
+- **Never drop a figure silently.** SLUDGE has a small line chart (a `polyline`) that the reader dropped because it has fewer than 2 steps. Every figure found must be drawn or listed under Notes.
+- **Planned order of work:** 3 (diagrams, with CSS classes, `path` arrows, circles, ellipses, polylines), then 1 (charts), then 2 (HTML elements), then 4 (simulation, needs its own design).
+- **How HTML is read: redrawn in Manim, not screenshots.** Clips has no layout engine of its own, so a headless browser is used only as a measuring tool: it reports each element's position, size, colours, fonts and text, and Manim redraws from those numbers, assembling piece by piece as in section 4.
+- **Where the browser runs: on the Surface, one job at a time** (not on the Mac, not Python-only). It never runs together with Manim or Gemma.
+
+Open, to settle before building:
+
+- **Memory, heat and time of the browser on the Surface are not measured.** Measure on one page before anything is built. Installing it needs a package (Playwright and Chromium) and possibly system libraries: ask first, never `sudo` without asking.
+- How each kind of element is recognised, what each assembles like (a clip of each type must be watched in Resolve before its motion is settled), and the design of point 4.
