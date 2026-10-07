@@ -198,4 +198,6 @@ Decided so far:
 
 - **Project name: from the link, as in section 2, no override** (`sludge`, `the-autonomous-hr`; chosen 2026-10-08 over an optional typed name and over the page title). Siddarth can rename a folder in Finder afterwards.
 
-Open: the exact file names; how a repeated menu or header is kept from being clipped on every page; what a page set run shows in `clips status`; pages that are plain images (the HR index embeds its architecture diagram as base64).
+- **File names:** `page<NN>_<kind><NN>_<short-name>_solid.mp4` and `..._clear.mov`, for example `page01_fig01_system-context_solid.mp4`. The page number comes from the page's file name (`page-08.html` is page 8; `index.html` or a single page is page 1); the item number is the order on the page; the short name is made from the figure's own label, or from its heading when it has no label (chosen 2026-10-08 over order only and over the page's own label). Tables, cards and other kinds follow the same pattern when they are built.
+
+Open: how a repeated menu or header is kept from being clipped on every page; what a page set run shows in `clips status`; pages that are plain images (the HR index embeds its architecture diagram as base64).
