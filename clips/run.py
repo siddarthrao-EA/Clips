@@ -12,6 +12,7 @@ import json, os, re, shutil, subprocess, sys, time, urllib.request
 ROOT = os.path.expanduser("~/clips-work")
 CURRENT = os.path.join(ROOT, "current")                        # holds the name of the latest run
 FONT_DIR = os.path.expanduser("~/.local/share/fonts/clips")
+BROWSER_PY = os.path.expanduser("~/measure-env/bin/python")   # Playwright and Chromium live here, apart from Manim
 BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Clips"}
 ACTIVE = ("starting", "downloading the page", "fetching the fonts", "reading the page", "cooling", "drawing", "drawn",
           "waiting for the Mac")
@@ -119,6 +120,26 @@ def missing_fonts(page):
     return sorted(f for f in wanted if f and f.lower() not in have and f.lower() not in generic and not f.startswith("-"))
 
 
+# ---------------------------------------------------------------- the browser
+
+def browser_styles(link, here, notes):
+    """What the page's own CSS gives every shape in its drawings (browser_read.py), or None if that could not be had.
+    The run goes on without it: shapes then take their colours from their own attributes only, as before."""
+    out = os.path.join(here, "styles.json")
+    if not os.path.exists(BROWSER_PY):
+        notes.append("The browser is not installed on the Surface, so the page's style rules were not read.")
+        return None
+    try:
+        done = subprocess.run([BROWSER_PY, "-m", "clips.browser_read", link, out], capture_output=True, text=True, timeout=180,
+                              cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if done.returncode:
+            raise RuntimeError((done.stderr or done.stdout).strip()[-200:])
+        return json.load(open(out, encoding="utf-8"))
+    except Exception as problem:
+        notes.append(f"The browser could not read the page ({str(problem).replace(chr(10), ' ')[:160]}); colours come from the shapes' own attributes.")
+        return None
+
+
 # ---------------------------------------------------------------- the run
 
 def work(link, name):
@@ -142,7 +163,8 @@ def work(link, name):
             f.write(html)
 
         step("reading the page")
-        page = read_page.read(html)
+        page = read_page.read(html, browser_styles(link, here, notes))
+        notes.extend(page.pop("notes", []))
         step("fetching the fonts")
         fetch_fonts(page["theme"]["fonts_link"], notes)
         for font in missing_fonts(page):

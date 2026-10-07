@@ -1,4 +1,4 @@
-# Clips: state (2026-10-06)
+# Clips: state (2026-10-08)
 
 ## Where we are
 
@@ -9,19 +9,9 @@
 
 ## Next task
 
-By the agreed order: **the templates** for what is not a figure (title, number card, timeline, bar chart,
-comparison, table reveal). Confirm with Siddarth that this is what he wants before starting.
+**Run SLUDGE on the Surface and check the new diagram clips in Resolve** (design and build of item 3 are done, decision record sections 12 and 13). Send the code first (`git pull` on the Mac, then the rsync line in CLAUDE.md), then `clips 'https://raosiddharthp.github.io/SLUDGE/'`. Watch: the line charts (figures 8 and 9), the timeline (figure 5), the boxes and arrows (figure 1). The motion of the new shapes counts as settled only after that.
 
-It is a design task first. Nothing about the templates is decided beyond the list of six and the motion standard
-(decision record, section 3). To ask, not assume: what each template shows and in what order it assembles; what
-data each takes; fonts and colours when the page gives none; how a template clip is named. Inter is not installed
-on the Surface and the templates were expected to need it.
-
-## Small open check
-
-Font download from a page's own link has not been seen to work on a fresh font. One command settles it:
-`ssh -n surface 'ls -la ~/.local/share/fonts/clips'`. Files dated 2026-10-06 with names like
-`IBMPlexMono-400-normal.ttf` mean the download works; then correct section 10 of the decision record.
+Then, in the agreed order: charts that are not SVG (item 1), HTML elements such as tables, cards and stat strips (item 2), the simulation (item 4, needs its own design). Open decision: figure titles (the reader takes the last line before a figure).
 
 ## State of the machines
 

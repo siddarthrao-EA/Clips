@@ -6,7 +6,8 @@ Design: `clips-decision-record` in the project.
 Built so far (2026-10-06):
 
 - `clips/read_page.py`: reads a saved page; finds its colours, fonts and SVG figures. Writes `page.json`.
-- `clips/draw_figure.py`: redraws one figure exactly as on the page, assembling in the order of the figure's code.
+- `clips/browser_read.py`: opens the page in headless Chromium (run with `~/measure-env/bin/python`) and records the style the page's CSS gives each shape.
+- `clips/draw_figure.py`: redraws one figure exactly as on the page (boxes, arrows, circles, line charts, markers), assembling in the order of the figure's code.
 - `clips/render.py`: draws each figure once, then makes a solid MP4 and a transparent ProRes 4444 from that drawing.
 
 - `clips/run.py`: the Surface side of the `clips` command: downloads the page, fetches its fonts, reads, draws, and
@@ -26,4 +27,6 @@ The stages can still be run by hand on the Surface, from this folder, with `~/cl
     python -m clips.read_page page.html page.json
     python -m clips.render page.json outdir [figure-01 ...]
 
-Not built yet: templates for what is not a figure, Gemma drafting, the approval file, the waiting list.
+`tools/measure_browser.py` measures the browser on a page (memory, time, temperature).
+
+Not built yet: templates for what is not a figure (tables, cards, stat strips, charts drawn by script, the simulation), Gemma drafting, the approval file, the waiting list.

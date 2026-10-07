@@ -2,14 +2,15 @@
 Manim loads this file; the figure and the motion settings come from the environment (set by render.py)."""
 import json, os
 import numpy as np
-from manim import (BOLD, DOWN, NORMAL, UP, Arrow, Create, DashedLine, DashedVMobject, FadeIn, GrowArrow, LaggedStart, Line,
-                   Rectangle, RoundedRectangle, Scene, Text, VGroup, VMobject, config, rate_functions)
+from manim import (BOLD, DOWN, NORMAL, UP, Arrow, Create, DashedLine, DashedVMobject, Ellipse, FadeIn, GrowArrow, LaggedStart,
+                   Line, Rectangle, RoundedRectangle, Scene, Text, VGroup, VMobject, config, rate_functions)
 from svgelements import Path as SvgPath
 
 PAGE = json.load(open(os.environ["CLIPS_PAGE"], encoding="utf-8"))
 FIG = next(f for f in PAGE["figures"] if f["id"] == os.environ["CLIPS_FIGURE"])
 THEME = PAGE["theme"]
 MOTION = {"title_s": 1.3, "part_s": 1.18, "lag": 0.35, "arrow_s": 0.9, "hold_s": 3.0}   # approved 2026-10-06
+LINE_CHART_S = 2.0      # a line chart draws itself in this time (chosen 2026-10-08, to be confirmed on a clip)
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 MARGIN_X, TITLE_BAND, MARGIN_BOTTOM = 0.55, 1.45, 0.45
 PX = config.pixel_height / config.frame_height               # screen pixels in one Manim unit
@@ -61,17 +62,37 @@ class Figure(Scene):
             on, off = ([float(v) for v in dash.replace(",", " ").split()] + [3, 3])[:2]
             return DashedVMobject(mob, num_dashes=max(int(length / (on + off)), 2), dashed_ratio=on / (on + off))
 
+        def styled(shape, r, perimeter):
+            """A closed shape with the fill and the outline the page gives it."""
+            fill = shape.copy().set_stroke(width=0)
+            fill.set_fill(r["fill"], opacity=r["opacity"] * r.get("fill_opacity", 1.0)) if r["fill"] != "none" else fill.set_fill(opacity=0)
+            if r["stroke"] == "none":
+                return fill
+            edge = shape.set_fill(opacity=0).set_stroke(r["stroke"], width=stroke(r["stroke_width"]),
+                                                       opacity=r["opacity"] * r.get("stroke_opacity", 1.0))
+            if r["dash"]:
+                edge = dashes(edge, r["dash"], perimeter)
+            return VGroup(fill, edge)
+
         def rect(r):
             make = (lambda **kw: RoundedRectangle(corner_radius=min(r["rx"], r["w"] / 2, r["h"] / 2) * k, **kw)) if r["rx"] else Rectangle
             shape = make(width=r["w"] * k, height=r["h"] * k).move_to(at(r["x"] + r["w"] / 2, r["y"] + r["h"] / 2))
-            fill = shape.copy().set_stroke(width=0)
-            fill.set_fill(r["fill"], opacity=r["opacity"]) if r["fill"] != "none" else fill.set_fill(opacity=0)
-            if r["stroke"] == "none":
-                return fill
-            edge = shape.set_fill(opacity=0).set_stroke(r["stroke"], width=stroke(r["stroke_width"]), opacity=r["opacity"])
-            if r["dash"]:
-                edge = dashes(edge, r["dash"], 2 * (r["w"] + r["h"]))
-            return VGroup(fill, edge)
+            return styled(shape, r, 2 * (r["w"] + r["h"]))
+
+        def dot(d):
+            shape = Ellipse(width=2 * d["rx"] * k, height=2 * d["ry"] * k).move_to(at(d["cx"], d["cy"]))
+            return styled(shape, d, 3.1416 * (d["rx"] + d["ry"]))
+
+        def straight(s):
+            """A line between two points, dashed if the page says so, with its arrow head if it has one."""
+            a, b = at(s["x1"], s["y1"]), at(s["x2"], s["y2"])
+            on, off = ([float(v) for v in s["dash"].replace(",", " ").split()] + [3, 3])[:2] if s["dash"] else (1, 0)
+            line = DashedLine(a, b, dash_length=on * k, dashed_ratio=on / (on + off)) if s["dash"] else Line(a, b)
+            line.set_stroke(s["stroke"], width=stroke(s["stroke_width"]))
+            if s["head"]:
+                tip = 6.5 * s["stroke_width"] * k
+                line.add_tip(tip_length=tip, tip_width=tip * 0.8)
+            return line.set_opacity(s["opacity"])
 
         def parts_in(parts):
             run = MOTION["part_s"] * (1 + MOTION["lag"] * (len(parts) - 1))
@@ -85,21 +106,33 @@ class Figure(Scene):
             title.move_to(np.array([0, config.frame_height / 2 - TITLE_BAND / 2, 0]))
             self.play(FadeIn(title, shift=DOWN * 0.12), run_time=MOTION["title_s"], rate_func=SOFT)
 
-        for s in FIG["steps"]:
+        steps, i = FIG["steps"], 0
+        while i < len(steps):
+            s, i = steps[i], i + 1
             if s["kind"] == "box":
                 parts_in([rect(s["rect"])] + [text(t) for t in s["texts"]])
             elif s["kind"] == "labels":
                 parts_in([text(t) for t in s["texts"]])
+            elif s["kind"] == "dot":
+                parts_in([dot(s)] + [text(t) for t in s["texts"]])
+            elif s["kind"] == "guide":                      # a marker on a chart fades in together with the labels after it
+                parts = [straight(s)]
+                while i < len(steps) and steps[i]["kind"] == "labels":
+                    parts += [text(t) for t in steps[i]["texts"]]
+                    i += 1
+                parts_in(parts)
+            elif s["kind"] == "polyline":
+                line = VMobject().set_points_as_corners([at(x, y) for x, y in s["points"]])
+                line.set_stroke(s["stroke"] if s["stroke"] != "none" else THEME["text"], width=stroke(s["stroke_width"]))
+                if s["dash"]:
+                    length = sum(((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5 for (x1, y1), (x2, y2) in zip(s["points"], s["points"][1:]))
+                    line = dashes(line, s["dash"], length)
+                self.play(Create(line.set_opacity(s["opacity"])), run_time=LINE_CHART_S, rate_func=EVEN)
             elif s["kind"] == "arrow":
                 a, b = at(s["x1"], s["y1"]), at(s["x2"], s["y2"])
                 width, tip = stroke(s["stroke_width"]), 6.5 * s["stroke_width"] * k
                 if s["dash"] or not s["head"]:
-                    on, off = ([float(v) for v in s["dash"].replace(",", " ").split()] + [3, 3])[:2] if s["dash"] else (1, 0)
-                    line = (DashedLine(a, b, dash_length=on * k, dashed_ratio=on / (on + off)) if s["dash"] else Line(a, b))
-                    line.set_stroke(s["stroke"], width=width)
-                    if s["head"]:
-                        line.add_tip(tip_length=tip, tip_width=tip * 0.8)
-                    self.play(Create(line.set_opacity(s["opacity"])), run_time=MOTION["arrow_s"], rate_func=EVEN)
+                    self.play(Create(straight(s)), run_time=MOTION["arrow_s"], rate_func=EVEN)
                 else:
                     arrow = Arrow(a, b, buff=0, color=s["stroke"], stroke_width=width, tip_length=tip,
                                   max_tip_length_to_length_ratio=1, max_stroke_width_to_length_ratio=1000)

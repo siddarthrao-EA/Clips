@@ -30,10 +30,11 @@ Manim clips for DaVinci Resolve and delivers them to `~/Movies/Clips/<page name>
 
 ## The machines
 
-- **Mac** (this machine): control only. Repo at `~/repos/Clips` (git, no remote). The home folder is
+- **Mac** (this machine): control only. Repo at `~/repos/Clips` (git; `origin` is `siddarthrao-EA/Clips` on GitHub, branch `main`). The home folder is
   `/Users/raakshus.` with the full stop. Manim and FFmpeg are installed here but clips are never drawn here.
 - **Surface** (`ssh -n surface`): all drawing. Surface Laptop 2, i5-8250U, 7.2 GB memory, processor only.
   Code at `~/repos/Clips` (a plain copy, no git), Python at `~/clips-env/bin/python`, work at `~/clips-work/`.
+  The browser (Playwright, Chromium) is in `~/measure-env`, apart from Manim. Firefox was removed.
 
 Rules for the Surface, all from measurements in the decision record:
 
@@ -64,7 +65,7 @@ Ask before deleting or replacing anything in `~/Movies/Clips/` other than throug
 - Motion values are the constants at the top of `clips/draw_figure.py`. They are approved. Do not change them
   without a new approval on a real clip.
 - The model (Gemma) never writes Manim code. It only fills tested templates.
-- Commit each finished change with a plain message. Do not add a remote or push: GitHub is a later, undecided task.
+- Commit each finished change with a plain message and push it to `origin main` (Siddarth said so on 2026-10-08). After a push from outside the Mac, he runs `git pull` there before changing anything.
 
 ## Keeping the record
 
