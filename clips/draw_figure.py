@@ -21,6 +21,8 @@ EXPLICIT = set(EDITS.get("explicit", []))                       # the keys this 
 HIDE = set(EDITS.get("hide", []))                               # title block parts left out: kicker, subline, source
 MOTION = {"title_s": 1.3, "part_s": 1.18, "lag": 0.35, "arrow_s": 0.9, "hold_s": 3.0}   # approved 2026-10-06
 LINE_CHART_S = 2.0      # a line chart draws itself in this time (chosen 2026-10-08, to be confirmed on a clip)
+SIM = {"intro_s": 1.0, "light_s": 0.5, "pulse_s": 0.2, "pulse": 1.07, "desc_s": 0.6, "dot_s": 0.1, "bar_s": 0.9, "done_s": 0.2,
+       "line_s": 0.3, "line_gap_s": 0.1, "hold_s": 1.5, "clear_s": 0.8}      # the simulation clip as Siddarth approved it on 2026-10-09 ("make the design match that exactly")
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
@@ -501,7 +503,7 @@ class Figure(Scene):
             panel.set_fill(PANEL, opacity=1).set_stroke(DIMEDGE, width=stroke(1))
             statics = VGroup(*[m for p_ in pills for m in p_], panel, *[stage_mobs[i][k] for i in range(len(stages)) for k in ("dot", "name", "owner", "track")])
             title_in_sim = []
-            self.play(FadeIn(statics, rate_func=EVEN), run_time=1.0)
+            self.play(FadeIn(statics, rate_func=EVEN), run_time=SIM["intro_s"])
 
             def colour_of(cls):
                 return {"comment": look.DIM, "key": CYAN, "val": look.INK, "warn": AMBER}.get(cls, look.INK)
@@ -537,10 +539,10 @@ class Figure(Scene):
                         lights += [rect.animate.set_fill("#14201c", opacity=1).set_stroke(MINT, width=stroke(2.5)), label.animate.set_color(look.INK)]
                     else:
                         lights += [rect.animate.set_fill(opacity=0).set_stroke(DIMEDGE, width=stroke(1.5)), label.animate.set_color(look.DIM)]
-                self.play(*lights, run_time=0.5, rate_func=EVEN)
+                self.play(*lights, run_time=SIM["light_s"], rate_func=EVEN)
                 lit = VGroup(*pills[n])
-                self.play(lit.animate.scale(1.07), run_time=0.2, rate_func=EVEN)
-                self.play(lit.animate.scale(1 / 1.07), run_time=0.2, rate_func=EVEN)
+                self.play(lit.animate.scale(SIM["pulse"]), run_time=SIM["pulse_s"], rate_func=EVEN)
+                self.play(lit.animate.scale(1 / SIM["pulse"]), run_time=SIM["pulse_s"], rate_func=EVEN)
                 # 2. its description
                 per = int(W / (20 * CW))
                 dlines = wrapped([(sc["who"], True), (sc["desc"], False)], per)[:2]
@@ -552,32 +554,32 @@ class Figure(Scene):
                     for w, b, c0 in runs:
                         seg = base_text(w, 20, look.INK if b else look.SUB, bold=b)
                         desc.add(seg.shift(at_px(X0 + c0 * 20 * CW, desc_top + 18 + r * 30)))
-                self.play(FadeIn(desc, rate_func=EVEN), run_time=0.6)
+                self.play(FadeIn(desc, rate_func=EVEN), run_time=SIM["desc_s"])
                 # 3. the six stages, one after another, with the page's own times
                 timing_mobs, fills = VGroup(), VGroup()
                 for i, sm in enumerate(stage_mobs):
                     blocked = sc["blocked_from"] is not None and i >= sc["blocked_from"]
                     end_colour = look.VERM if blocked else MINT
-                    self.play(sm["dot"].animate.set_fill(AMBER, opacity=1).set_stroke(AMBER), run_time=0.1)
+                    self.play(sm["dot"].animate.set_fill(AMBER, opacity=1).set_stroke(AMBER), run_time=SIM["dot_s"])
                     bar = Line(at_px(sm["bx0"], sm["by"]), at_px(sm["bx1"], sm["by"])).set_stroke(end_colour, width=stroke(3))
                     fills.add(bar)
-                    self.play(Create(bar), run_time=0.9, rate_func=rate_functions.linear)
+                    self.play(Create(bar), run_time=SIM["bar_s"], rate_func=rate_functions.linear)
                     tm = centre(txt(sc["timings"][i], 15, end_colour), sm["cx"], sm["by"] + 26)
                     timing_mobs.add(tm)
-                    self.play(sm["dot"].animate.set_fill(end_colour, opacity=1).set_stroke(end_colour), FadeIn(tm), run_time=0.2)
+                    self.play(sm["dot"].animate.set_fill(end_colour, opacity=1).set_stroke(end_colour), FadeIn(tm), run_time=SIM["done_s"])
                 # 4. the output, line by line
                 shown_lines = VGroup()
                 for r, line in enumerate(sc["lines"]):
                     row = run_lines(line).shift(at_px(0, term_top + 18 + lpx + r * lead) - at_px(0, 0))
                     shown_lines.add(row)
-                    self.play(FadeIn(row, shift=RIGHT * 0.05), run_time=0.3, rate_func=EVEN)
-                    self.wait(0.1)
-                self.wait(1.5)
+                    self.play(FadeIn(row, shift=RIGHT * 0.05), run_time=SIM["line_s"], rate_func=EVEN)
+                    self.wait(SIM["line_gap_s"])
+                self.wait(SIM["hold_s"])
                 # 5. clear for the next scenario
                 if n < len(scen) - 1:
                     clear = [FadeOut(shown_lines), FadeOut(desc), FadeOut(timing_mobs), FadeOut(fills)]
                     clear += [sm["dot"].animate.set_fill(opacity=0).set_stroke(TRACK) for sm in stage_mobs]
-                    self.play(*clear, run_time=0.8, rate_func=EVEN)
+                    self.play(*clear, run_time=SIM["clear_s"], rate_func=EVEN)
 
         steps, i = FIG["steps"], 0
         while i < len(steps):
