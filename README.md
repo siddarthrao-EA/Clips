@@ -21,6 +21,7 @@ Use, typed on the Mac:
                       clips arrive in ~/Movies/Clips/<project name>/ as page01_fig01_<name>_solid.mp4 and _clear.mov
     clips status      what the run is doing
     clips redo <p> [c] redraw only some clips of project <p>: the clips listed in its redo.txt, or the one clip <c>
+    clips kill        stop the run that is active (asks first); finished clips are kept and still copied
     clips approve     after a text file of card grids and tables has opened: delete the lines you do not want, save, then type this
 
 The page name is the last part of the link in lower case (the site name if there is none). A link that contains

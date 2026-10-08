@@ -4,6 +4,7 @@
   python -m clips.run start <link> <name> [page ...]   start a run in the background (refused while another run is active)
   python -m clips.run redo <name> [clip ...]   redraw named clips of an earlier run (no names: those in redo.txt)
   python -m clips.run clips <name>          list the clips of an earlier run, one per line (CLIP <name> | <kind> | <summary>)
+  python -m clips.run kill                  stop the run that is active, and everything it started (clips already finished are kept)
   python -m clips.run status                the state of the run, in plain words
   python -m clips.run poll                  the same for the Mac's collector, one fact per line
   python -m clips.run collected <name> <figure>   the Mac has a proven copy: delete the Surface copy
@@ -471,6 +472,38 @@ def redo(name, *clips):
     return 0
 
 
+def kill():
+    """Stop the active run: the run, and the Manim and ffmpeg it started (one process group), then say so in its status. Clips already in
+    ready are kept for the Mac to collect; nothing on the Mac is touched."""
+    import signal
+    status = load()
+    if condition(status) != "active":
+        print("NONE")
+        return 0
+    pid = int(status["pid"])
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(pid, sig)
+        except OSError:
+            pass
+        for _ in range(50):                                     # up to 5 s to end after each signal
+            if not alive(pid):
+                break
+            time.sleep(0.1)
+        if not alive(pid):
+            break
+    gone = not alive(pid)
+    shutil.rmtree(os.path.join(folder(status["name"]), "work"), ignore_errors=True)
+    if gone:
+        status.update(state="stopped", pid=None,
+                      result=f"Stopped by clips kill. {len(status['drawn'])} of {status['total'] or 'the'} clips had been drawn.")
+        save(status)
+        print("KILLED", status["name"], len(status["drawn"]))
+        return 0
+    print("FAILED the run did not end; see ps on the Surface")
+    return 5
+
+
 def poll():
     status = load()
     print("STATE", condition(status))
@@ -541,7 +574,7 @@ def collected(name, fig):
 
 if __name__ == "__main__":
     commands = {"start": start, "work": work, "poll": poll, "status": show, "collected": collected, "discover": discover,
-                "redo": redo, "rework": rework, "clips": clip_list}
+                "redo": redo, "rework": rework, "clips": clip_list, "kill": kill}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     os.makedirs(ROOT, exist_ok=True)

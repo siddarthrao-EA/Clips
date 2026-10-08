@@ -4,6 +4,7 @@
 #   clips <link>     start a run for that page, or for every page of the project it leads (the list is shown first)
 #   clips status     show what the run is doing
 #   clips redo <project> [clip]   redraw the clips named in ~/Movies/Clips/<project>/redo.txt, or just the one clip named
+#   clips kill [-y]   stop the run that is active (asks first); clips already drawn are still collected
 #   clips approve    after you have edited the list of parts (parts.txt), let the run go on
 #
 # A collector runs in the background on the Mac. It copies each finished clip to ~/Movies/Clips/<page name>/,
@@ -167,6 +168,27 @@ case ${1:-} in
     start_collector
     print "Started again: ${out#STARTED }. New clips replace the old ones in $DEST/$project; nothing else is touched."
     print "Progress: clips status" ;;
+  kill)
+    poll=$(remote poll 2>/dev/null) || { print "The Surface cannot be reached right now (connection name: $HOST)."; exit 1 }
+    name=$(field "$poll" NAME)
+    if [[ $(field "$poll" STATE) != active ]]; then print "No run is active."; exit 0; fi
+    if [[ ${2:-} != -y ]]; then
+      if [[ ! -t 0 ]]; then print "Run this in Terminal to confirm, or use: clips kill -y"; exit 1; fi
+      read -r "answer?Stop the run of \"$name\"? Clips already drawn are kept. (y/n): " || exit 1
+      [[ $answer == (y|Y|yes) ]] || { print "Not stopped."; exit 0 }
+    fi
+    if ! out=$(remote kill 2>&1); then
+      case $out in
+        FAILED*) print "The run did not end: ${out#FAILED }." ;;
+        *)       print "The Surface cannot be reached right now (connection name: $HOST)."; [[ -n $out ]] && print -r -- "$out" ;;
+      esac
+      exit 1
+    fi
+    case $out in
+      NONE*)   print "No run is active." ;;
+      KILLED*) say "$name: stopped by clips kill"; print "Stopped \"$name\". Clips already drawn are still being copied to $DEST/$name; start a new run when you like." ;;
+      *)       print -r -- "$out" ;;
+    esac ;;
   approve)
     poll=$(remote poll 2>/dev/null) || { print "The Surface cannot be reached right now (connection name: $HOST)."; exit 1 }
     name=$(field "$poll" NAME)
@@ -221,5 +243,6 @@ case ${1:-} in
     print "Use:  clips <link>     start a run for a web page"
     print "      clips status     show what the run is doing"
     print "      clips redo <project> [clip]   redraw the clips in the project's redo.txt, or one clip"
+    print "      clips kill [-y]  stop the run that is active"
     print "      clips approve    let a run go on after you have edited its list of parts" ;;
 esac
