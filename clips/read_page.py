@@ -16,6 +16,8 @@ head and fonts from the page's computed style, so styling done in the page's CSS
 import json, re, sys
 from bs4 import BeautifulSoup, NavigableString
 
+from . import layout
+
 SHAPES = ("rect", "text", "line", "path", "circle", "ellipse", "polyline")
 NOT_SHAPES = {"defs", "marker", "clippath", "mask", "pattern", "symbol"}     # parts of a drawing that are not drawn themselves
 INHERITED = ("font-size", "fill", "font-family", "font-weight", "letter-spacing", "text-anchor", "opacity")
@@ -203,7 +205,7 @@ def arrows_first(steps):
             a["_stay"] = True
 
     def with_riders(a):
-        return [a] + ([{"kind": "labels", "texts": riders[id(a)]}] if riders[id(a)] else [])
+        return [a] + ([{"kind": "labels", "texts": riders[id(a)], "rider": True}] if riders[id(a)] else [])
 
     out, n = [], -1
     for s in steps:
@@ -339,9 +341,11 @@ def figure(svg, index, styles=None, problems=None):
     label = caption[0][0] if len(caption) > 1 else ""
     heading = caption[0][1] if len(caption) > 1 else (caption[-1][1] if caption else None)    # the line used as the title
     section = svg.find_previous("h2") or svg.find_previous(["h1", "h3"])      # the section the figure sits under
-    return {"id": f"figure-{index:02d}", "label": label, "title": caption[-1][0] if caption else "",
-            "emphasis": _emphasis(heading), "section": re.sub(r"\s+", " ", section.get_text(" ")).strip() if section else "",
-            "viewbox": box, "steps": steps, "not_drawn": sorted(set(skipped))}
+    fig = {"id": f"figure-{index:02d}", "label": label, "title": caption[-1][0] if caption else "",
+           "emphasis": _emphasis(heading), "section": re.sub(r"\s+", " ", section.get_text(" ")).strip() if section else "",
+           "viewbox": box, "steps": steps, "not_drawn": sorted(set(skipped))}
+    fig["layout_notes"] = layout.tidy(fig)                      # right-angle arrows, overlaps nudged apart (record section 18)
+    return fig
 
 
 def _shapes(svg):
@@ -383,6 +387,8 @@ def read(html, measured=None):
             continue
         fig = figure(svg, len(figures) + len(left_out) + 1, paired[position], problems)
         (figures if len(fig["steps"]) >= 2 else left_out).append(fig)
+    for fig in figures:
+        notes.extend(fig.get("layout_notes", []))
     for fig in left_out:
         notes.append(f'{fig["id"]} ({fig["title"] or "no caption"}) was left out: it has fewer than two steps to assemble'
                      + (f' and contains {", ".join(fig["not_drawn"])}, which are not drawn.' if fig["not_drawn"] else "."))

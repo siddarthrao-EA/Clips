@@ -2,7 +2,7 @@
 
 ## Look of the clips: CHANGED 2026-10-08 (overrides the earlier design decision)
 
-**Every future clip must look like the animated SLUDGE Fig 7.2 video (the house look, decision record section 16), not like the page it came from.** The earlier decision "a clip looks exactly like the page" (record sections 1 and 14) is superseded. Siddarth will keep changing transitions and effects as he audits more clips, so the look is a first version and not final. Reference: `docs/look/sludge_fig72_scene.py`. **Built 2026-10-08 (record section 17); not yet seen on the real machines.** Watch a real clip in Resolve before treating any motion or effect as settled.
+**Every future clip must look like the animated SLUDGE Fig 7.2 video (the house look, decision record section 16), not like the page it came from.** The earlier decision "a clip looks exactly like the page" (record sections 1 and 14) is superseded. Siddarth will keep changing transitions and effects as he audits more clips, so the look is a first version and not final. Reference: `docs/look/sludge_fig72_scene.py`. **Built 2026-10-08 (record sections 17 and 19: the house look and the tidy layout); not yet seen on the real machines.** Watch a real clip in Resolve before treating any motion or effect as settled.
 
 ## Where we are
 

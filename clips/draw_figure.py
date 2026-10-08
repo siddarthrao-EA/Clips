@@ -6,7 +6,7 @@ import json, os, re, sys, textwrap
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from manim import (BOLD, DOWN, LEFT, NORMAL, UP, RIGHT, AnimationGroup, Arrow, Circle, Create, DashedLine, DashedVMobject,
-                   Ellipse, FadeIn, GrowArrow, GrowFromEdge, LaggedStart, Line, Mobject, Rectangle, RoundedRectangle, Scene,
+                   Ellipse, FadeIn, GrowArrow, GrowFromEdge, LaggedStart, Line, Mobject, Rectangle, RoundedRectangle, Scene, Succession,
                    Text, ValueTracker, VGroup, VMobject, config, rate_functions)
 from svgelements import Path as SvgPath
 from clips import look
@@ -255,7 +255,7 @@ class Figure(Scene):
             return arrow, GrowArrow
 
         def tail_dot(s):
-            x, y = P(s["x1"], s["y1"])
+            x, y = P(*(s["route"][0] if s.get("route") else (s["x1"], s["y1"])))
             return Circle(radius=5 * U).move_to(at_px(x, y)).set_fill(line_style(s), opacity=1).set_stroke(width=0)
 
         steps, i = FIG["steps"], 0
@@ -301,6 +301,35 @@ class Figure(Scene):
                     line = dashes(line, length)
                 self.play(Create(line), run_time=LINE_CHART_S, rate_func=EVEN)
                 built.append((s, line))
+            elif kind == "arrow" and s.get("route") and len(s["route"]) >= 2:      # a right-angle route: its segments grow one after another
+                colour = line_style(s)
+                pts = [at(x, y) for x, y in s["route"]]
+                lens = [float(np.linalg.norm(b - a)) for a, b in zip(pts, pts[1:])]
+                total = sum(lens) or 1.0
+                segs, anims = [], []
+                for n, (a, b) in enumerate(zip(pts, pts[1:])):
+                    last, run = n == len(pts) - 2, max(lens[n] / total, 0.02)
+                    if s["dash"]:
+                        seg = DashedLine(a, b, dash_length=6 * U, dashed_ratio=0.5).set_stroke(colour, width=stroke(2))
+                        if last and s["head"]:
+                            seg.add_tip(tip_length=12 * U, tip_width=10 * U)
+                        anims.append(Create(seg, run_time=run, rate_func=rate_functions.linear))
+                    elif last and s["head"]:
+                        seg = Arrow(a, b, buff=0, color=colour, stroke_width=stroke(2), tip_length=12 * U,
+                                    max_tip_length_to_length_ratio=1, max_stroke_width_to_length_ratio=1000)
+                        anims.append(GrowArrow(seg, run_time=run, rate_func=rate_functions.linear))
+                    else:
+                        seg = Line(a, b).set_stroke(colour, width=stroke(2))
+                        anims.append(Create(seg, run_time=run, rate_func=rate_functions.linear))
+                    segs.append(seg)
+                made = list(segs)
+                group = [Succession(*anims)]
+                if s["head"]:
+                    d = tail_dot(s)
+                    made.append(d)
+                    group.append(FadeIn(d, scale=0.2, run_time=sum(max(l / total, 0.02) for l in lens)))
+                self.play(AnimationGroup(*group), run_time=MOTION["arrow_s"], rate_func=EVEN)
+                built.append((s, VGroup(*made)))
             elif kind == "arrow":
                 line, grow = straight(s)
                 anims, made = [grow(line)], [line]
