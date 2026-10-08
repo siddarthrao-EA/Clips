@@ -229,8 +229,9 @@ The reference is `docs/look/sludge_fig72_scene.py` (a Manim scene, 1920x1080, 25
 
 **This look is not final.** Siddarth will change transitions and effects as he audits more clips. Treat everything under "Motion" above, and the look generally, as a first version. A change to it needs a real clip watched in Resolve before it counts as settled (CLAUDE.md).
 
+**Decided 2026-10-08 (chosen over a per-project text file and over a model draft):** every word in a clip comes from the page. The kicker is the project name plus the figure's own label; the source line is the page and section name; the key lists only colour groups the page itself names; there is no callout, and no arrow label, unless the page contains that text. Nothing is invented.
+
 **Not yet designed (needed before the drawer can produce this look from any page):**
-- Where the words the reference clip added by hand come from: the key (Agent, Human, External system, Runtime authority, Fallback path), the two arrow labels taken from another part of the page, the callout text, the kicker and the source line. A tool cannot invent them without risking errors on an enterprise design document.
 - Which colour a box gets (the page's own colour groups mapped to the palette, or a rule by role).
 - What the focus effect dims and what it highlights when the page gives no cue.
 - How the look applies to elements that are not diagrams (tables, cards, stat strips, charts, the simulation).
