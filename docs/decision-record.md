@@ -300,4 +300,6 @@ Why: the Autonomous-HR run (2026-10-08) found no figures on 11 pages. Pages 04, 
 
 **Decided 2026-10-08 (tables, chosen over cell by cell, column by column and all at once; motion to be confirmed on a real clip): a table assembles header first, then row by row.** The outline and the header row appear first, each header cell about 0.1 s after the last; then each row appears with its cells together, a small stagger between rows, from the top down.
 
+**Decided 2026-10-08 (big tables, chosen over a scrolling camera and over shrinking however small): split by rows into parts.** Text shrinks to fit down to 14 px at 1080p. If the table still does not fit, it is split into parts, each with the header row repeated, named `<name>_part1`, `_part2`, and so on; each part is its own clip. Columns are never split. A note says how many parts were made. Only the page's own words are used; nothing is shortened.
+
 Open: what each kind looks like in the house look and how it assembles (each needs a clip watched in Resolve); the simulation; code blocks; state or transition lists; how sizes, wrapping and long text are handled when an HTML box is redrawn.
