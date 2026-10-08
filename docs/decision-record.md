@@ -294,4 +294,6 @@ Why: the Autonomous-HR run (2026-10-08) found no figures on 11 pages. Pages 04, 
 
 **Decided 2026-10-08 (chosen over a y/n question and over no approval): a text file, then `clips approve`.** After reading every page, Clips opens a text file on the Mac with one line per recognised part (for example `page07 · agent cards · 6 cards`). Siddarth deletes the lines he does not want, or changes a kind, then runs `clips approve`; nothing is drawn before that.
 
+**Decided 2026-10-08 (cards, chosen over everything shrunk to fit, and over top two levels plus the first sentence): a card shows its top two text levels, ranked by the page's own type size and weight.** For the Leave Agent card that is the badge, the name and the first sub-line. Lower levels are not drawn, and the approval file says how many were left out (`+ 4 more lines hidden`). A `data-clip-text="all"` marker on a card shows everything.
+
 Open: what each kind looks like in the house look and how it assembles (each needs a clip watched in Resolve); the simulation; code blocks; state or transition lists; how sizes, wrapping and long text are handled when an HTML box is redrawn.
