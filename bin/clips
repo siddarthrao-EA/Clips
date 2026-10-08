@@ -3,6 +3,7 @@
 #
 #   clips <link>     start a run for that page, or for every page of the project it leads (the list is shown first)
 #   clips status     show what the run is doing
+#   clips approve    after you have edited the list of parts (parts.txt), let the run go on
 #
 # A collector runs in the background on the Mac. It copies each finished clip to ~/Movies/Clips/<page name>/,
 # proves the copy with checksums, and only then deletes it from the Surface. The Surface draws the next clip
@@ -70,6 +71,15 @@ collect() {          # the background collector; ends when the run has ended and
   while true; do
     if ! out=$(remote poll 2>/dev/null); then sleep 30; continue; fi
     state=$(field "$out" STATE); name=$(field "$out" NAME); took=0
+    [[ -z $(field "$out" APPROVAL) && -n $name ]] && rm -f "$DEST/$name/.parts-opened"
+    if [[ -n $(field "$out" APPROVAL) && ! -f "$DEST/$name/.parts-opened" ]]; then     # the run has a list of parts for approval
+      mkdir -p "$DEST/$name"
+      if rsync -a "${HOST}:clips-work/$name/parts.txt" "$DEST/$name/parts.txt"; then
+        : > "$DEST/$name/.parts-opened"
+        open -t "$DEST/$name/parts.txt" 2>/dev/null
+        notify "$name: a list of parts is open for you. Delete the lines you do not want, save, then type: clips approve"
+      fi
+    fi
     for fig in ${(f)"$(field "$out" READY)"}; do
       if collect_one "$name" "$fig"; then
         took=1; misses=0
@@ -119,6 +129,16 @@ case ${1:-} in
     else
       print "Collector: not needed, no run is active"
     fi ;;
+  approve)
+    poll=$(remote poll 2>/dev/null) || { print "The Surface cannot be reached right now (connection name: $HOST)."; exit 1 }
+    name=$(field "$poll" NAME)
+    if [[ -z $(field "$poll" APPROVAL) ]]; then print "No list of parts is waiting for approval."; exit 1; fi
+    if [[ ! -f "$DEST/$name/parts.txt" ]]; then print "The list is not on the Mac yet: $DEST/$name/parts.txt"; exit 1; fi
+    if ! rsync -a "$DEST/$name/parts.txt" "${HOST}:clips-work/$name/parts.approved.txt"; then
+      print "The list could not be sent to the Surface. Try again."; exit 1
+    fi
+    say "$name: the list of parts was approved"
+    print "Approved. The run goes on; clips will arrive in $DEST/$name" ;;
   http://*|https://*)
     link=$1; name=$(name_of "$link")
     if [[ -z $name ]]; then print "No page name can be made from that link."; exit 1; fi
@@ -161,5 +181,6 @@ case ${1:-} in
     print "Progress: clips status" ;;
   *)
     print "Use:  clips <link>     start a run for a web page"
-    print "      clips status     show what the run is doing" ;;
+    print "      clips status     show what the run is doing"
+    print "      clips approve    let a run go on after you have edited its list of parts" ;;
 esac

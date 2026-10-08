@@ -1,0 +1,127 @@
+// Finds the HTML parts of a page that Clips can draw: card grids and tables (and marks diagrams it cannot draw yet).
+// Runs inside the page (clips/browser_read.py). Rules, in the decision record section 20:
+//   - repeated sibling boxes with the same tag and classes, big enough and with at least two text lines, are a card grid;
+//   - a <table> with at least two rows is a table;
+//   - data-clip="skip" | "cards" | "table" | "diagram" on an element overrides the guess; data-clip-text="all" shows all text.
+() => {
+  const norm = s => (s || '').replace(/\s+/g, ' ').trim();
+  const px = v => parseFloat(v) || 0;
+  const shown = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.display !== 'none' && c.visibility !== 'hidden'; };
+  const NOT_PARTS = 'nav, footer, script, style, noscript, button, svg, [data-clip="skip"]';
+  const skipped = e => !!e.closest(NOT_PARTS);
+  const hasDirectText = n => [...n.childNodes].some(c => c.nodeType === 3 && c.textContent.trim());
+  const textOf = n => {
+    let s = '';
+    for (const c of n.childNodes) {
+      if (c.nodeType === 3) s += c.textContent;
+      else if (c.nodeType === 1) {
+        if (c.tagName === 'BR') s += ' ';
+        else if (/^(DIV|P|LI|H[1-6])$/.test(c.tagName)) s += ' ' + textOf(c) + ' ';
+        else s += textOf(c);
+      }
+    }
+    return norm(s);
+  };
+  const blocksOf = el => {
+    const out = [];
+    (function walk(n) {
+      if (!shown(n) || n.matches(NOT_PARTS)) return;
+      if (hasDirectText(n)) {
+        const c = getComputedStyle(n);
+        out.push({text: textOf(n), size: px(c.fontSize), weight: parseInt(c.fontWeight) || 400,
+                  family: c.fontFamily.split(',')[0].replace(/["']/g, '').trim(), upper: c.textTransform === 'uppercase'});
+        return;
+      }
+      for (const k of n.children) walk(k);
+    })(el);
+    return out.filter(b => b.text);
+  };
+  const emphasisOf = el => {
+    if (!el) return [];
+    const words = [];
+    el.querySelectorAll('em, i, strong, b, mark').forEach(t => norm(t.textContent).split(' ').forEach(w => w && words.push(w)));
+    return words;
+  };
+  const page = r => ({x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height});
+  const marked = (e, kind) => { const m = e.closest('[data-clip]'); return !!m && m.getAttribute('data-clip') === kind; };
+  const wantsAll = e => !!e.closest('[data-clip-text="all"]');
+
+  // the heading, label and lead that belong to a part: found around the part's first element
+  const headings = [...document.querySelectorAll('h1, h2, h3, [class*="title"], [class*="heading"]')]
+    .filter(h => shown(h) && !skipped(h) && norm(h.textContent).length >= 3 && norm(h.textContent).length <= 160);
+  const insideCard = el => (typeof kept !== 'undefined') && kept.some(k => k.members.some(m => m.contains(el)));
+  const around = first => {
+    let head = null;
+    for (const h of headings) {
+      if (h.contains(first) || first.contains(h) || insideCard(h)) continue;
+      if (h.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) head = h;
+    }
+    const sib = (e, dir) => { const out = []; let n = dir === 'prev' ? e.previousElementSibling : e.nextElementSibling; for (let i = 0; n && i < 3; i++) { out.push(n); n = dir === 'prev' ? n.previousElementSibling : n.nextElementSibling; } return out; };
+    let label = '', lead = '';
+    if (head) {
+      const l = sib(head, 'prev').find(e => /label|kicker|eyebrow/i.test(e.className || '') && norm(e.textContent).length <= 90);
+      if (l) label = norm(l.textContent);
+      const d = sib(head, 'next').find(e => /lead|sub|intro|desc/i.test(e.className || '') && norm(e.textContent).length <= 700);
+      if (d) lead = norm(d.textContent);
+    }
+    return {heading: head ? textOf(head) : '', emphasis: emphasisOf(head), label, lead};
+  };
+
+  // card grids
+  const MODIFIER = /^(reveal|visible|active|selected|is-|has-)/;
+  const sig = e => e.tagName + '.' + ([...e.classList].find(c => !MODIFIER.test(c)) || '');
+  const qualifies = (e, relaxed) => {
+    const r = e.getBoundingClientRect();
+    if (r.width < 120 || r.height < 56 || r.height > 600) return false;
+    if (/^(A|LI|TR|TD|TH|BUTTON|NAV|FOOTER|TABLE|THEAD|TBODY)$/.test(e.tagName)) return false;
+    const b = blocksOf(e);
+    return relaxed ? b.length >= 1 : (b.length >= 2 && b.reduce((s, x) => s + x.text.length, 0) >= 20);
+  };
+  const candidates = [];
+  document.querySelectorAll('body *').forEach(parent => {
+    if (!shown(parent) || skipped(parent) || parent.closest('table')) return;
+    const force = parent.getAttribute('data-clip') === 'cards';
+    const groups = {};
+    for (const c of parent.children) {
+      if (!shown(c) || skipped(c)) continue;
+      if (!force && !c.classList.length) continue;
+      (groups[force ? 'all' : sig(c)] = groups[force ? 'all' : sig(c)] || []).push(c);
+    }
+    for (const key in groups) {
+      const ms = groups[key].filter(c => qualifies(c, force));
+      if (ms.length >= 2) candidates.push({parent, members: ms});
+    }
+  });
+  const ARROW = /^[→←↔↑↓⇒⇐+›»]$/;
+  const kept = [];
+  const arrowDiagrams = [];
+  for (const c of candidates) {
+    if (kept.some(k => k.members.some(m => m.contains(c.parent) || m.contains(c.members[0])))) continue;       // inside a card already taken
+    if (c.members.some(m => blocksOf(m).filter(b => ARROW.test(b.text)).length >= 2)) { arrowDiagrams.push(c); kept.push(c); continue; }      // boxes joined by arrow characters: a diagram, not cards
+    kept.push(c);
+  }
+  const cards = kept.filter(c => !arrowDiagrams.includes(c)).map(({parent, members}) => {
+    const rects = members.map(m => page(m.getBoundingClientRect()));
+    const ux = Math.min(...rects.map(r => r.x)), uy = Math.min(...rects.map(r => r.y));
+    const ur = Math.max(...rects.map(r => r.x + r.w)), ub = Math.max(...rects.map(r => r.y + r.h));
+    return Object.assign({rect: {x: ux, y: uy, w: ur - ux, h: ub - uy}, all: wantsAll(parent) || members.some(wantsAll),
+      cards: members.map((m, i) => { const c = getComputedStyle(m); return {rect: rects[i], blocks: blocksOf(m), bg: c.backgroundColor,
+        borderTop: [c.borderTopColor, px(c.borderTopWidth)], borderLeft: [c.borderLeftColor, px(c.borderLeftWidth)]}; })}, around(members[0]));
+  });
+
+  const tables = [];
+  document.querySelectorAll('table').forEach(t => {
+    if (!shown(t) || skipped(t)) return;
+    const rows = [...t.querySelectorAll('tr')].filter(shown).map(tr => ({cells: [...tr.children].filter(c => /^T[DH]$/.test(c.tagName)).map(c => textOf(c)),
+                                                                        head: [...tr.children].every(c => c.tagName === 'TH') && tr.children.length > 0,
+                                                                        widths: [...tr.children].map(c => c.getBoundingClientRect().width)}));
+    if (rows.length < 2 && !marked(t, 'table')) return;
+    const cap = t.querySelector('caption');
+    tables.push(Object.assign({rect: page(t.getBoundingClientRect()), rows, caption: cap ? textOf(cap) : ''}, around(t)));
+  });
+
+  const diagrams = [...document.querySelectorAll('[data-clip="diagram"]')].filter(e => shown(e) && !skipped(e))
+    .map(e => Object.assign({rect: page(e.getBoundingClientRect()), marked: true}, around(e)))
+    .concat(arrowDiagrams.map(({parent, members}) => Object.assign({rect: page(parent.getBoundingClientRect()), marked: false}, around(members[0]))));
+  return {title: document.title, tables, cards, diagrams};
+}

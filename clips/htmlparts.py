@@ -1,0 +1,253 @@
+"""HTML parts (decision record section 20): turn the card grids and tables the browser found into figures that
+draw_figure.py can draw, with their layout worked out here in screen pixels (1920 x 1080), so it can be tested.
+
+  card grid : each card shows its leading short lines (up to 3); a grid assembles row by row
+  table     : header first, then row by row; text shrinks to 14 px, then the table is split into parts
+Every word comes from the page; nothing is shortened (decision record section 16)."""
+import re
+
+from . import look
+
+ROOM = {"x0": 96, "y0": 300, "x1": 1824, "y1": 960}          # where a part goes; the title block is above it
+SHORT = 70                                                      # a line longer than this is a paragraph, not a card line
+MAX_LINES = 3
+GAP = 16
+MONO_EM, CAPS_EM = 0.6, 0.92                                    # width of one character, in em: IBM Plex Mono, Unbounded capitals
+MIN_FIT = 0.65
+
+
+def _w(text, px, em):
+    return len(text) * px * em
+
+
+def _wrap(text, px, em, avail):
+    """Lines of text that fit `avail` pixels (words are not broken unless one is wider than the line)."""
+    per = max(int(avail / (px * em)), 4)
+    lines, line = [], ""
+    for word in text.split(" "):
+        while len(word) > per:
+            if line:
+                lines.append(line)
+                line = ""
+            lines.append(word[:per])
+            word = word[per:]
+        if len(line) + len(word) + (1 if line else 0) > per:
+            lines.append(line)
+            line = word
+        else:
+            line = (line + " " + word) if line else word
+    if line:
+        lines.append(line)
+    return lines or [""]
+
+
+def _slug_source(head):
+    return head or ""
+
+
+# ------------------------------------------------------------------ cards
+
+def card_lines(blocks, show_all=False):
+    """(lines, number of lines left out). Lines are the card's leading short text blocks, up to MAX_LINES; the largest of
+    them (the first, on a tie) is the name. A card whose first block is long still shows that block."""
+    texts = [b for b in blocks if b["text"]]
+    if show_all:
+        taken = texts
+    else:
+        taken = []
+        for b in texts:
+            if len(taken) >= MAX_LINES or (taken and len(b["text"]) > SHORT):
+                break
+            taken.append(b)
+    if not taken:
+        return [], 0
+    big = max(range(len(taken)), key=lambda i: (taken[i]["size"], -i))
+    lines = [{"text": b["text"], "role": "name" if i == big else "sub"} for i, b in enumerate(taken)]
+    return lines, len(texts) - len(taken)
+
+
+def _clusters(values, tol):
+    out = []
+    for v in sorted(values):
+        if not out or v - out[-1][-1] > tol:
+            out.append([v])
+        else:
+            out[-1].append(v)
+    return out
+
+
+def _card_key(card):
+    top, left = card.get("borderTop") or ["", 0], card.get("borderLeft") or ["", 0]
+    colours = []
+    for colour, width in (top, left):
+        if width >= 2:
+            colours.append(look.parse_colour(colour)[0])
+    colours.append(look.parse_colour(card.get("bg"))[0])
+    return look.key_of(*colours)
+
+
+def layout_cards(cards, columns):
+    """Positions (screen pixels) of every card in a grid with this many columns, filling the room; row by row."""
+    n = len(cards)
+    rows = -(-n // columns)
+    room_w, room_h = ROOM["x1"] - ROOM["x0"], ROOM["y1"] - ROOM["y0"]
+    width = min((room_w - (columns - 1) * GAP) / columns, 600)
+    need = max(24 + 17 * 1.4 + 20 * (max(len(c["lines"]), 1) - 1) + 8 for c in cards)
+    height = max(110, need, min((room_h - (rows - 1) * GAP) / rows, 150))           # a short grid gets taller cards, up to 150 px
+    total_h = rows * height + (rows - 1) * GAP
+    total_w = columns * width + (columns - 1) * GAP
+    x0 = ROOM["x0"] + (room_w - total_w) / 2
+    y0 = ROOM["y0"] + max((room_h - total_h) / 2, 0)
+    boxes = [{"x": x0 + (i % columns) * (width + GAP), "y": y0 + (i // columns) * (height + GAP), "w": width, "h": height} for i in range(n)]
+    return boxes, total_h, rows
+
+
+def build_cards(group, index, page_title, notes, project=""):
+    """A figure dict for one card grid, or None."""
+    cards = []
+    hidden_total = 0
+    for c in group["cards"]:
+        lines, hidden = card_lines(c["blocks"], group.get("all", False))
+        if not lines:
+            continue
+        hidden_total += hidden
+        cards.append({"lines": lines, "hidden": hidden, "key": _card_key(c), "x": c["rect"]["x"], "y": c["rect"]["y"]})
+    if len(cards) < 2:
+        return None
+    columns = len(_clusters([c["x"] for c in cards], 12)) or 1
+    columns = max(1, min(columns, len(cards)))
+    boxes, total_h, rows = layout_cards(cards, columns)
+    room_h = ROOM["y1"] - ROOM["y0"]
+    changed = False
+    while total_h > room_h and columns < 4 and columns < len(cards):          # too tall: more columns, in reading order
+        columns += 1
+        boxes, total_h, rows = layout_cards(cards, columns)
+        changed = True
+    fid = f"cards-{index:02d}"
+    if total_h > room_h:
+        notes.append(f"{fid}: {len(cards)} cards do not fit the frame even in {columns} columns; drawn smaller than planned.")
+    if changed:
+        notes.append(f"{fid}: {len(cards)} cards are drawn in {columns} columns (the page has them in a different layout) to fit the frame.")
+    for card, box in zip(cards, boxes):
+        card.update(box)
+    return {"id": fid, "kind": "cards", "label": group.get("label", ""), "title": group.get("heading", ""), "caption": group.get("lead", ""),
+            "emphasis": group.get("emphasis", []), "section": page_title, "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1],
+            "cards": cards, "columns": columns, "rows": rows, "hidden": hidden_total,
+            "summary": f"{len(cards)} cards, {columns} per row" + (f" (+ {hidden_total} more lines hidden)" if hidden_total else "")}
+
+
+# ------------------------------------------------------------------ tables
+
+def _column_widths(table, avail, size):
+    """Pixel width of every column: the page's proportions, never narrower than the longest word of the column."""
+    n = max(len(r["cells"]) for r in table["rows"])
+    page = [0.0] * n
+    for r in table["rows"]:
+        for i, w in enumerate(r.get("widths", [])[:n]):
+            page[i] = max(page[i], w)
+    page = [w or 1.0 for w in page]
+    em = size * MONO_EM
+    word = [8 * em] * n
+    full = [8 * em] * n
+    for r in table["rows"]:
+        for i, cell in enumerate(r["cells"][:n]):
+            word[i] = max(word[i], max((len(w) for w in cell.split(" ")), default=0) * em + 28)
+            full[i] = max(full[i], len(cell) * em + 28)
+    natural = sum(min(f, 520) for f in full)
+    total = min(avail, max(natural, 0.45 * avail))
+    widths = [total * w / sum(page) for w in page]
+    for _ in range(4):                                                  # lift narrow columns, take from the wide ones
+        short = [i for i in range(n) if widths[i] < word[i]]
+        if not short:
+            break
+        need = sum(word[i] - widths[i] for i in short)
+        donors = [i for i in range(n) if widths[i] > word[i]]
+        spare = sum(widths[i] - word[i] for i in donors)
+        for i in short:
+            widths[i] = word[i]
+        if spare > 0:
+            for i in donors:
+                widths[i] -= need * (widths[i] - word[i]) / spare
+    return widths
+
+
+def _table_layout(table, size, avail_w):
+    """Row heights and wrapped cell lines at one text size. Returns (widths, header, body)."""
+    widths = _column_widths(table, avail_w, size)
+    head_size, em = max(size - 2, 12), size * MONO_EM
+    line_h = size * 1.45
+    rows = []
+    for r in table["rows"]:
+        cells = []
+        for i, w in enumerate(widths):
+            text = r["cells"][i] if i < len(r["cells"]) else ""
+            cells.append(_wrap(text, head_size if r["head"] else size, CAPS_EM if r["head"] else MONO_EM, w - 24))
+        h = max(len(c) for c in cells) * (head_size * 1.4 if r["head"] else line_h) + 24
+        rows.append({"head": r["head"], "cells": cells, "h": h})
+    header = [r for r in rows if r["head"]][:1]
+    body = [r for r in rows if not r["head"]]
+    return widths, header, body, head_size, size
+
+
+def build_table(table, index, page_title, notes):
+    """Figure dicts for one table: one, or several parts when it is too tall at the smallest text size."""
+    rows = [r for r in table["rows"] if any(c for c in r["cells"])]
+    if len(rows) < 2:
+        return []
+    table = dict(table, rows=rows)
+    room_w, room_h = ROOM["x1"] - ROOM["x0"], ROOM["y1"] - ROOM["y0"]
+    chosen = None
+    for size in (18, 17, 16, 15, 14):
+        widths, header, body, head_size, size = _table_layout(table, size, room_w)
+        if sum(r["h"] for r in header + body) <= room_h:
+            chosen = (widths, header, body, head_size, size)
+            break
+    if chosen is None:
+        chosen = (widths, header, body, head_size, size)                  # 14 px: split into parts
+    widths, header, body, head_size, size = chosen
+    head_h = sum(r["h"] for r in header)
+    parts, current, used = [], [], head_h
+    for r in body:
+        if current and used + r["h"] > room_h:
+            parts.append(current)
+            current, used = [], head_h
+        current.append(r)
+        used += r["h"]
+    if current or not parts:
+        parts.append(current)
+    total_w = sum(widths)
+    out = []
+    for p, chunk in enumerate(parts, 1):
+        height = head_h + sum(r["h"] for r in chunk)
+        x0, y0 = ROOM["x0"] + (room_w - total_w) / 2, ROOM["y0"] + max((room_h - height) / 2, 0)
+        y, laid = y0, []
+        for r in header + chunk:
+            laid.append({"y": y, "h": r["h"], "head": r["head"], "cells": r["cells"]})
+            y += r["h"]
+        fid = f"table-{index:02d}" + (f"-part{p}" if len(parts) > 1 else "")
+        out.append({"id": fid, "kind": "table", "table": index, "part": p if len(parts) > 1 else 0, "parts": len(parts),
+                    "label": table.get("label", ""), "title": table.get("heading", "") or table.get("caption", ""),
+                    "caption": table.get("lead", ""), "emphasis": table.get("emphasis", []), "section": page_title,
+                    "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1],
+                    "x": x0, "y": y0, "w": total_w, "h": height, "widths": widths, "size": size, "head_size": head_size, "rows": laid,
+                    "summary": f"{len(table['rows'])} rows x {len(widths)} columns" + (f", part {p} of {len(parts)}" if len(parts) > 1 else "")})
+    if len(parts) > 1:
+        notes.append(f"table-{index:02d}: split into {len(parts)} parts (too tall for one frame at the smallest text size, 14 px); each part repeats the header row.")
+    return out
+
+
+# ------------------------------------------------------------------ the page
+
+def build(parts, notes):
+    """(figures, listing lines for what could not be drawn) from the browser's parts of one page."""
+    page_title = re.split(r"\s+[—–-]\s+", (parts.get("title") or "").strip())[0]
+    figures, listed = [], []
+    for n, group in enumerate(parts.get("cards", []), 1):
+        fig = build_cards(group, n, page_title, notes)
+        if fig:
+            figures.append(fig)
+    for n, table in enumerate(parts.get("tables", []), 1):
+        figures.extend(build_table(table, n, page_title, notes))
+    for group in parts.get("diagrams", []):
+        listed.append({"kind": "diagram", "title": group.get("heading", ""), "summary": "not built yet; it will not be drawn"})
+    return figures, listed

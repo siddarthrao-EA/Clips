@@ -11,8 +11,13 @@
 - The project moved from chat sessions to Claude Code on the Mac after that run. The decision record in this
   folder is Rev 3 from the chats, unchanged. Where it says the repo has 4 commits, it now has 5.
 
+## Built, not yet run on the Surface (2026-10-08, record section 21)
+
+Recognition of card grids and tables from HTML, the approval file (`parts.txt`, `clips approve`), and their drawing. Seen only in a scratch environment on the real Autonomous-HR pages. The first Surface run will show whether the Mac side (opening the file, `clips approve`) works.
+
 ## Next task
 
+0. **After the rsync below, run Autonomous-HR (`clips 'https://raosiddharthp.github.io/The-Autonomous-HR/'`).** A text file opens on the Mac: delete lines you do not want, save, type `clips approve`. Watch a card grid and the IAM table in Resolve.
 1. **Send the code to the Surface and run SLUDGE again** (`git pull` on the Mac, the rsync line in CLAUDE.md, then `clips 'https://raosiddharthp.github.io/SLUDGE/'`). Clips are now in the house look. Watch figures 1, 5, 7, 8, 9 in Resolve and write down what to change in transitions and effects. Check `clips status` Notes for font download and text-fit problems.
 2. Siddarth's Autonomous-HR run was drawn in the OLD look (before this build). Run it again when he wants the new look. Re-running replaces files of the same name.
 3. Then, in the agreed order: charts that are not SVG, HTML elements (tables, cards, stat strips), the simulation; each needs the house look designed for it. Open: figure titles when the page has no label; pictures embedded as images; the "distinct highlight colour" focus cue.

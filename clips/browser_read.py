@@ -4,10 +4,13 @@ shapes' attributes, so a figure styled by CSS classes looks as it does on the pa
 
 Runs with ~/measure-env/bin/python (Playwright and Chromium live there, apart from Manim's environment).
 Usage:  python -m clips.browser_read <link> <out.json> [path to a Chromium to use]
-The output is a list with one entry per <svg> in the page, each a list with one style per shape, in document order
-(rect, text, line, path, circle, ellipse, polyline; shapes inside defs, markers and the like are left out)."""
-import json, sys
+The output is {"styles": ..., "parts": ...}. styles: a list with one entry per <svg> in the page, each a list with one style per
+shape, in document order (rect, text, line, path, circle, ellipse, polyline; shapes inside defs, markers and the like are left
+out). parts: the card grids and tables found in the page's HTML (html_parts.js)."""
+import json, os, sys
 from playwright.sync_api import sync_playwright
+
+PARTS = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "html_parts.js"), encoding="utf-8").read()
 
 READ = """() => {
   const SKIP = 'defs, marker, clipPath, mask, pattern, symbol';
@@ -30,10 +33,12 @@ def main(link, out, exe=None):
             page.goto(link, wait_until="load", timeout=60000)
             page.evaluate("document.fonts.ready")
             styles = page.evaluate(READ)
+            parts = page.evaluate(PARTS)
         finally:
             browser.close()
-    json.dump(styles, open(out, "w", encoding="utf-8"))
-    print(len(styles), "drawings,", sum(len(s) for s in styles), "shapes")
+    json.dump({"styles": styles, "parts": parts}, open(out, "w", encoding="utf-8"))
+    print(len(styles), "drawings,", sum(len(s) for s in styles), "shapes;", len(parts["cards"]), "card grids,",
+          len(parts["tables"]), "tables,", len(parts["diagrams"]), "marked diagrams")
 
 
 if __name__ == "__main__":

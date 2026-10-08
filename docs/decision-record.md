@@ -279,7 +279,7 @@ Checked 2026-10-08 on the build machine: 14 unit tests of `layout.py` (28 tests 
 
 Not checked: the real Surface; any page other than SLUDGE and KnowledgeFlow; routes where a box is much taller than its neighbours; labels that sit near but not on an arrow; a figure with many arrows into one box.
 
-## 20. HTML parts of a page (tables, cards, diagrams built from HTML): design in progress (2026-10-08, not final, nothing built)
+## 20. HTML parts of a page (tables, cards, diagrams built from HTML): card grids, tables, recognition and approval decided and built (section 21); the rest still in design
 
 Why: the Autonomous-HR run (2026-10-08) found no figures on 11 pages. Pages 04, 07 and 09, read in full, have no SVG, canvas or picture: every diagram, card grid, table and code block is HTML and CSS.
 - Page 04: a simulation (scenario pills, a phone chat, 8 pipeline nodes that turn active and done, a reasoning stream, an owner-approval card) and 8 step cards.
@@ -303,3 +303,21 @@ Why: the Autonomous-HR run (2026-10-08) found no figures on 11 pages. Pages 04, 
 **Decided 2026-10-08 (big tables, chosen over a scrolling camera and over shrinking however small): split by rows into parts.** Text shrinks to fit down to 14 px at 1080p. If the table still does not fit, it is split into parts, each with the header row repeated, named `<name>_part1`, `_part2`, and so on; each part is its own clip. Columns are never split. A note says how many parts were made. Only the page's own words are used; nothing is shortened.
 
 Open: what each kind looks like in the house look and how it assembles (each needs a clip watched in Resolve); the simulation; code blocks; state or transition lists; how sizes, wrapping and long text are handled when an HTML box is redrawn.
+
+## 21. Built 2026-10-08: recognition, approval, card grids and tables (section 20 as decided)
+
+What is built (code: `clips/html_parts.js`, `htmlparts.py`, `approval.py`, the two new branches in `draw_figure.py`, `clips approve` in `bin/clips`):
+- **Recognition.** The browser step finds card grids (sibling boxes with the same tag and first class, at least 120 x 56 px, at least 2 text blocks, never in nav, footer, button or svg) and `<table>` elements with at least 2 rows. Markers `data-clip="skip"` and `data-clip-text="all"` work; the other markers of section 20 (`diagram`, `cards`, `table` forced on an element) are not built yet. A group with 2 or more arrow glyphs is a diagram: it is only listed, not drawn.
+- **Approval.** After every page is read the run writes `parts.txt` (one line per card grid or table: `name | kind | summary | title`; diagrams are listed in `#` comment lines) and waits with no time limit (state "waiting for approval"). The Mac collector opens it with `open -t` and shows a notification. Siddarth deletes the lines he does not want and types `clips approve`. A name that is not in the list is ignored with a note. **Changing a kind in the file is not built**; delete the line instead. SVG figures are not part of this list and are always drawn.
+- **Cards.** A card shows its leading short text blocks (each at most 70 characters), up to 3 (the largest is the name, in capitals; the others are small mono lines, in the page's order). A long paragraph ends the list; the summary says how many lines were left out (`+ 24 more lines hidden`). The first version of section 20 said "top two levels"; 3 leading lines was chosen in the build because the page's badge, name and sub-line are three lines. Grid: the page's own number of columns; if the grid is too tall for the frame it gets more columns (up to 4), with a note. Card height grows up to 150 px in a short grid. A card's colour group comes from its 2 px or wider top or left border, else its background. Cards appear in reading order, row by row, 0.15 s apart, each fading in 0.8 s.
+- **Tables.** Outline first, then header cells 0.1 s apart (with a rule), then the rows 0.3 s apart, each with its rule. Text 18 px, shrinking to 14 px; if it still does not fit, the table is split by rows into parts, each repeating the header (`..._part2`). Column widths follow the page's proportions, never narrower than the longest word.
+- **Title block.** For these parts the page's heading is the title (with its emphasised words in the red block), the section label is the kicker, the lead paragraph is the subline.
+- **File names.** `page07_cards02_<label or heading>` and `page09_table01_<label or heading>[_partN]`.
+- **Colour.** A near-black colour (brightness under 25%) is now a neutral, because a dark tint on a dark page is not a colour group. This also applies to SVG figures.
+
+Checked 2026-10-08, in a scratch environment (not the Surface): the three real Autonomous-HR pages (04: 1 grid of 8 cards; 07: 6 grids of 4 to 10 cards; 09: 4 grids, 1 table of 9 rows x 7 columns, 1 diagram listed), a still frame of each kind, and a full clip of one grid and one table played frame by frame. 46 unit tests pass.
+
+**Not tested:** the run on the real Surface and the approval round trip across the Mac and the Surface (`parts.txt` opening, `clips approve`); the transparent ProRes master and the solid file of these kinds; motion in Resolve (unconfirmed, see section 20); pages with many tables or a table with merged cells (`colspan` is read as one cell); card grids built with CSS grid or flex wrap that the page reorders visually.
+
+**Still open:** the architecture diagram built from HTML (listed only), sequence diagrams, state machines, code blocks (a Terraform block comes out as a card with its title and file name), the simulation, non-SVG charts, pictures, the kind-change line in `parts.txt`.
+

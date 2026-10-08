@@ -16,7 +16,7 @@ head and fonts from the page's computed style, so styling done in the page's CSS
 import json, re, sys
 from bs4 import BeautifulSoup, NavigableString
 
-from . import layout
+from . import htmlparts, layout, look
 
 SHAPES = ("rect", "text", "line", "path", "circle", "ellipse", "polyline")
 NOT_SHAPES = {"defs", "marker", "clippath", "mask", "pattern", "symbol"}     # parts of a drawing that are not drawn themselves
@@ -63,23 +63,7 @@ def theme(html):
     }
 
 
-def _colour(value):
-    """(hex colour or 'none', opacity, understood) from a computed CSS colour."""
-    v = (value or "").strip().lower()
-    if v in ("", "none", "transparent"):
-        return "none", 1.0, True
-    if v.startswith("#"):
-        return (v if len(v) == 7 else "#" + "".join(c * 2 for c in v[1:4])), 1.0, True
-    found = re.match(r"rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)", v)
-    scale = 1
-    if not found:
-        found, scale = re.match(r"color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*/\s*([\d.]+%?))?\s*\)", v), 255
-    if not found:
-        return "none", 1.0, False                      # a gradient or pattern: not drawn
-    alpha = found.group(4) or "1"
-    alpha = float(alpha[:-1]) / 100 if alpha.endswith("%") else float(alpha)
-    r, g, b = (max(0, min(255, round(float(found.group(i)) * scale))) for i in (1, 2, 3))
-    return f"#{r:02x}{g:02x}{b:02x}", alpha, True
+_colour = look.parse_colour
 
 
 def _styled(attrs, st, problems):
@@ -379,6 +363,9 @@ def read(html, measured=None):
     Returns the theme, the figures, and notes: why something was not drawn or was drawn differently."""
     soup = BeautifulSoup(html, "html.parser")
     notes, problems = [], set()
+    parts = None
+    if isinstance(measured, dict):                           # the browser step gives {"styles": ..., "parts": ...}
+        measured, parts = measured.get("styles"), measured.get("parts")
     svgs = soup.find_all("svg")
     paired = _match(svgs, measured, notes)
     figures, left_out = [], []
@@ -394,7 +381,11 @@ def read(html, measured=None):
                      + (f' and contains {", ".join(fig["not_drawn"])}, which are not drawn.' if fig["not_drawn"] else "."))
     if problems:
         notes.append("Some shapes use " + " and ".join(sorted(problems)) + ", which is not drawn (drawn without colour).")
-    return {"theme": theme(html), "figures": figures, "notes": notes}
+    listed = []
+    if parts:
+        html_figures, listed = htmlparts.build(parts, notes)
+        figures.extend(html_figures)
+    return {"theme": theme(html), "figures": figures, "notes": notes, "listed": listed}
 
 
 if __name__ == "__main__":

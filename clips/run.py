@@ -16,7 +16,7 @@ FONT_DIR = os.path.expanduser("~/.local/share/fonts/clips")
 BROWSER_PY = os.path.expanduser("~/measure-env/bin/python")   # Playwright and Chromium live here, apart from Manim
 BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) Clips"}
 ACTIVE = ("starting", "downloading the page", "fetching the fonts", "reading the page", "cooling", "drawing", "drawn",
-          "waiting for the Mac")
+          "waiting for the Mac", "waiting for approval")
 NAME_OK = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
@@ -188,6 +188,7 @@ def work(link, name, *addresses):
         project = pagelist.numbered([pagelist.normal(a) for a in addresses] or [pagelist.normal(link)])
         step("fetching the fonts")
         fetch_house_fonts(notes)
+        unbuilt = []                                            # (page number, item) found but not built yet
         read = []                                               # (page number, place in the list, page.json path, page)
         for position, (number, address) in enumerate(project, 1):
             label = f"page {number:02d}: " if len(project) > 1 else ""
@@ -203,6 +204,7 @@ def work(link, name, *addresses):
             step("reading the page")
             page = read_page.read(html, browser_styles(address, here, notes))
             notes.extend(label + n for n in page.pop("notes", []))
+            unbuilt.extend((number, item) for item in page.pop("listed", []))
             for fig in page["figures"]:
                 fig["file"] = pagelist.file_name(number, fig)
                 if fig["not_drawn"]:
@@ -216,6 +218,13 @@ def work(link, name, *addresses):
         for number, position, path, page in read:
             page["groups"], page["project"] = groups, name
             json.dump(page, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        extra = [(f["file"], f) for _, _, _, page in read for f in page["figures"] if f.get("kind") in ("cards", "table")]
+        if extra:
+            extra_files = approve_parts(here, extra, unbuilt, step, notes)
+            for number, position, path, page in read:
+                page["figures"] = [f for f in page["figures"] if f.get("kind") not in ("cards", "table") or f["file"] in extra_files]
+                json.dump(page, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+            read = [r for r in read if r[3]["figures"]]
         status["figures"] = [f["file"] for _, _, _, page in read for f in page["figures"]]
         total = len(status["figures"])
         if not total:
@@ -251,6 +260,29 @@ def work(link, name, *addresses):
         return 1
     finally:
         shutil.rmtree(os.path.join(here, "work"), ignore_errors=True)
+
+
+def approve_parts(here, extra, unbuilt, step, notes):
+    """Write parts.txt and wait, with no time limit, for parts.approved.txt (put there by `clips approve`). Returns the file names kept."""
+    from . import approval
+    approved_path = os.path.join(here, "parts.approved.txt")
+    if os.path.exists(approved_path):
+        os.remove(approved_path)
+    with open(os.path.join(here, "parts.txt"), "w", encoding="utf-8") as f:
+        f.write(approval.listing(extra, unbuilt))
+    step("waiting for approval")
+    while not os.path.exists(approved_path):
+        time.sleep(5)
+    time.sleep(1)
+    keep = approval.approved(open(approved_path, encoding="utf-8").read())
+    known = {file for file, _ in extra}
+    for stray in sorted(keep - known):
+        notes.append(f"The approved list names {stray}, which is not a part found on the pages; it was ignored.")
+    skipped = len(known - keep)
+    if skipped:
+        notes.append(f"{skipped} of {len(known)} parts were left out when the list was approved.")
+    step("reading the page")
+    return keep & known
 
 
 def discover(link):
@@ -310,6 +342,8 @@ def poll():
         print("RESULT", status["result"] or ("The run on the Surface ended without finishing. See ~/clips-work/"
                                              f"{status['name']}/run.log on the Surface." if condition(status) == "died" else ""))
         print("NOTES", len(status["notes"]))
+        if status["state"] == "waiting for approval" and condition(status) == "active":
+            print("APPROVAL", "yes")
         for fig in waiting_clips(status["name"]):
             print("READY", fig)
     return 0
@@ -329,7 +363,8 @@ def show():
         where = f" {status['position']} of {len(status['pages'])}"
     elif many:
         where = f" page {status['page']:02d} ({status['position']} of {len(status['pages'])})," + where
-    words = {"active": status["state"] + (where if status["state"] in ("cooling", "drawing", "drawn", "waiting for the Mac", "downloading the page", "reading the page", "fetching the fonts") else ""),
+    words = {"active": status["state"] + (where if status["state"] in ("cooling", "drawing", "drawn", "waiting for the Mac", "downloading the page", "reading the page", "fetching the fonts") else "")
+             + (" (a list of parts is waiting on the Mac: edit ~/Movies/Clips/" + status["name"] + "/parts.txt, then type: clips approve)" if status["state"] == "waiting for approval" else ""),
              "died": "ended without finishing (see run.log on the Surface)"}.get(state, state)
     print(f"Page:     {status['name']}  ({status['link']})")
     if len(status.get("pages") or []) > 1:

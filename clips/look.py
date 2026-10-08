@@ -30,10 +30,32 @@ def _rgb(colour):
     return tuple(int(found.group(1)[i:i + 2], 16) / 255 for i in (0, 2, 4)) if found else None
 
 
+def parse_colour(value):
+    """(hex colour or 'none', opacity, understood) from a computed CSS colour."""
+    v = (value or "").strip().lower()
+    if v in ("", "none", "transparent"):
+        return "none", 1.0, True
+    if v.startswith("#"):
+        return (v if len(v) == 7 else "#" + "".join(c * 2 for c in v[1:4])), 1.0, True
+    found = re.match(r"rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)", v)
+    scale = 1
+    if not found:
+        found, scale = re.match(r"color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*/\s*([\d.]+%?))?\s*\)", v), 255
+    if not found:
+        return "none", 1.0, False                      # a gradient or pattern: not drawn
+    alpha = found.group(4) or "1"
+    alpha = float(alpha[:-1]) / 100 if alpha.endswith("%") else float(alpha)
+    r, g, b = (max(0, min(255, round(float(found.group(i)) * scale))) for i in (1, 2, 3))
+    return f"#{r:02x}{g:02x}{b:02x}", alpha, True
+
+
 def is_colourful(colour, floor=0.15):
     """A colour that carries meaning (not white, grey, black, none)."""
     rgb = _rgb(colour)
-    return bool(rgb) and colorsys.rgb_to_hsv(*rgb)[1] >= floor
+    if not rgb:
+        return False
+    _, saturation, value = colorsys.rgb_to_hsv(*rgb)
+    return saturation >= floor and value >= 0.25               # a near-black is a dark neutral, whatever its tint
 
 
 def key_of(*colours):
@@ -46,6 +68,10 @@ def key_of(*colours):
 
 def group_keys(figure):
     """Colour groups of a figure, in the order its steps come."""
+    if figure.get("kind") == "cards":
+        for card in figure["cards"]:
+            yield card["key"]
+        return
     for step in figure["steps"]:
         kind = step["kind"]
         if kind == "box":

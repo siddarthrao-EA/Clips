@@ -116,10 +116,18 @@ class Figure(Scene):
 
         # ------------------------------------------------------------------ title block
         label, caption = FIG.get("label", ""), FIG.get("title", "")
-        head = label or caption
-        prefix = re.match(r"(?i)^\s*(fig(?:ure)?\.?|table|tbl\.?)\s*([\d.]+)", head)
-        title_text = re.sub(r"(?i)^\s*(fig(?:ure)?\.?|table|tbl\.?)\s*[\d.]+\s*[—–:.\-]*\s*", "", head) if prefix else head
-        code = (("FIG. " if prefix.group(1).lower().startswith("fig") else "TABLE ") + prefix.group(2).rstrip(".")) if prefix else ""
+        html_part = FIG.get("kind") in ("cards", "table")
+        if html_part:                                           # card grid or table: heading is the title, the section label the kicker, the lead the subline
+            title_text, sub_text = caption or label, FIG.get("caption", "")
+            code = label.upper()[:44] if caption and label else ""
+        else:
+            head = label or caption
+            prefix = re.match(r"(?i)^\s*(fig(?:ure)?\.?|table|tbl\.?)\s*([\d.]+)", head)
+            title_text = re.sub(r"(?i)^\s*(fig(?:ure)?\.?|table|tbl\.?)\s*[\d.]+\s*[—–:.\-]*\s*", "", head) if prefix else head
+            code = (("FIG. " if prefix.group(1).lower().startswith("fig") else "TABLE ") + prefix.group(2).rstrip(".")) if prefix else ""
+            sub_text = caption if label else ""
+        if FIG.get("part"):
+            code = (code + " · " if code else "") + f'PART {FIG["part"]} OF {FIG["parts"]}'
         kicker = VGroup(txt("/", 18, look.VERM), txt(" · ".join(p for p in (PROJECT, code) if p), 18, look.SUB)).arrange(buff=12 * U)
         kicker.move_to(at_px(96, 76), aligned_edge=LEFT)
         words = title_text.upper().split()
@@ -170,14 +178,14 @@ class Figure(Scene):
                 if run:
                     blocks.append((run[0][0], run[-1][1], base, px))
             sub_y = first_base + (len(lines) - 1) * line_h + 54
-        if words and caption and label:
+        if words and sub_text:
             size = 20
-            lines = wrap(caption, size, 1728, 2) or (wrap(caption, 16, 1728, 3) and wrap(caption, 16, 1728, 3))
+            lines = wrap(sub_text, size, 1728, 2) or (wrap(sub_text, 16, 1728, 3) and wrap(sub_text, 16, 1728, 3))
             if not lines:
                 note(f'{FIG["id"]}: the caption is too long for the title block; shown in full at a small size.')
-                size, lines = 14, textwrap.wrap(caption, int(1728 / (0.6 * 14)))
+                size, lines = 14, textwrap.wrap(sub_text, int(1728 / (0.6 * 14)))
             else:
-                size = 20 if wrap(caption, 20, 1728, 2) else 16
+                size = 20 if wrap(sub_text, 20, 1728, 2) else 16
             subline = VGroup(*[txt(l, size, look.SUB) for l in lines]).arrange(DOWN, aligned_edge=LEFT, buff=size * 0.45 * U)
             subline.move_to(at_px(96, sub_y), aligned_edge=UP + LEFT)
         title_in = [kicker] + ([title_words] if len(title_words) else [])
@@ -257,6 +265,71 @@ class Figure(Scene):
         def tail_dot(s):
             x, y = P(*(s["route"][0] if s.get("route") else (s["x1"], s["y1"])))
             return Circle(radius=5 * U).move_to(at_px(x, y)).set_fill(line_style(s), opacity=1).set_stroke(width=0)
+
+        # ------------------------------------------------------------------ card grids and tables (record section 20)
+        def line_group(lines, style, avail, cx_left, cy, height):
+            """The text of one card: the name in capitals, then the short lines; left edge at cx_left, centred on cy."""
+            name_mob = [fit(l["text"].upper(), 17, style["name"], look.DISPLAY, True, avail, "card") for l in lines if l["role"] == "name"]
+            subs = [fit(l["text"], 14, style["sub"], look.MONO, False, avail, "card") for l in lines if l["role"] != "name"]
+            order = []                                                  # lines keep the order of the page
+            n_i = s_i = 0
+            for l in lines:
+                if l["role"] == "name":
+                    order.append(name_mob[n_i]); n_i += 1
+                else:
+                    order.append(subs[s_i]); s_i += 1
+            block = VGroup(*order).arrange(DOWN, aligned_edge=LEFT, buff=9 * U)
+            if block.height / U > height - 16:
+                f = (height - 16) / (block.height / U)
+                if f < MIN_FIT:
+                    note(f'{FIG["id"]}: the texts of the card "{lines[0]["text"][:30]}" do not fit its height; drawn at {int(MIN_FIT * 100)}% size.')
+                    f = MIN_FIT
+                block.scale(f)
+            block.move_to(at_px(cx_left, cy), aligned_edge=LEFT)
+            return block
+
+        if FIG.get("kind") == "cards":
+            made = []
+            for c in FIG["cards"]:
+                style = look.style_of(GROUPS, c["key"])
+                shape = RoundedRectangle(corner_radius=min(14, c["h"] / 2) * U, width=c["w"] * U, height=c["h"] * U).move_to(at_px(c["x"] + c["w"] / 2, c["y"] + c["h"] / 2))
+                fill = shape.copy().set_stroke(width=0).set_fill(style["fill"], opacity=1)
+                edge = shape.copy().set_fill(opacity=0).set_stroke(style["edge"], width=stroke(1 if style is look.NEUTRAL else 2))
+                text = line_group(c["lines"], style, c["w"] - 40, c["x"] + 20, c["y"] + c["h"] / 2, c["h"])
+                made.append(VGroup(fill, edge, text))
+            each = 0.8
+            run = each + 0.15 * (len(made) - 1)
+            self.play(LaggedStart(*[FadeIn(m, rate_func=EVEN) for m in made], lag_ratio=0.15 / each), run_time=run, rate_func=rate_functions.linear)
+            built_html = VGroup(*made)
+        elif FIG.get("kind") == "table":
+            frame = RoundedRectangle(corner_radius=10 * U, width=FIG["w"] * U, height=FIG["h"] * U).move_to(at_px(FIG["x"] + FIG["w"] / 2, FIG["y"] + FIG["h"] / 2))
+            frame.set_fill(look.NEUTRAL["fill"], opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
+            self.play(Create(frame), run_time=0.8, rate_func=EVEN)
+            xs = [FIG["x"]]
+            for wd in FIG["widths"]:
+                xs.append(xs[-1] + wd)
+            row_groups = []
+            for r in FIG["rows"]:
+                cells, size = [], FIG["head_size"] if r["head"] else FIG["size"]
+                for ci, lines in enumerate(r["cells"]):
+                    if not any(lines):
+                        continue
+                    colour = look.VERM if r["head"] else look.INK
+                    mobs = [txt(l.upper() if r["head"] else l, size, colour, look.DISPLAY if r["head"] else look.MONO, r["head"]) for l in lines]
+                    block = VGroup(*mobs).arrange(DOWN, aligned_edge=LEFT, buff=size * 0.45 * U)
+                    cells.append(block.move_to(at_px(xs[ci] + 12, r["y"] + 12), aligned_edge=UP + LEFT))
+                rule = Line(at_px(FIG["x"], r["y"] + r["h"]), at_px(FIG["x"] + FIG["w"], r["y"] + r["h"])).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
+                row_groups.append((r["head"], cells, rule))
+            header = [g for g in row_groups if g[0]]
+            if header:
+                head_cells = [c for g in header for c in g[1]]
+                self.play(LaggedStart(*[FadeIn(c, rate_func=EVEN) for c in head_cells], lag_ratio=0.1 / 0.5), run_time=0.5 + 0.1 * (len(head_cells) - 1), rate_func=rate_functions.linear)
+                self.play(*[Create(g[2]) for g in header], run_time=0.3)
+            body = [g for g in row_groups if not g[0]]
+            if body:
+                rows_in = [AnimationGroup(*[FadeIn(c, rate_func=EVEN) for c in cells], Create(rule)) for _, cells, rule in body]
+                self.play(LaggedStart(*rows_in, lag_ratio=0.3 / 0.6), run_time=0.6 + 0.3 * (len(body) - 1), rate_func=rate_functions.linear)
+            built_html = VGroup(frame, *[m for _, cells, rule in row_groups for m in (*cells, rule)])
 
         steps, i = FIG["steps"], 0
         while i < len(steps):
