@@ -292,4 +292,6 @@ Why: the Autonomous-HR run (2026-10-08) found no figures on 11 pages. Pages 04, 
 - Siddarth can force or fix any guess by putting `data-clip="diagram"`, `"cards"`, `"table"` or `"skip"` on an element in his page.
 - Clips lists what it recognised before it draws.
 
-Open: how that list is shown and approved; what each kind looks like in the house look and how it assembles (each needs a clip watched in Resolve); the simulation; code blocks; state or transition lists; how sizes, wrapping and long text are handled when an HTML box is redrawn.
+**Decided 2026-10-08 (chosen over a y/n question and over no approval): a text file, then `clips approve`.** After reading every page, Clips opens a text file on the Mac with one line per recognised part (for example `page07 · agent cards · 6 cards`). Siddarth deletes the lines he does not want, or changes a kind, then runs `clips approve`; nothing is drawn before that.
+
+Open: what each kind looks like in the house look and how it assembles (each needs a clip watched in Resolve); the simulation; code blocks; state or transition lists; how sizes, wrapping and long text are handled when an HTML box is redrawn.
