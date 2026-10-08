@@ -15,6 +15,10 @@
 
 Recognition of card grids and tables from HTML, the approval file (`parts.txt`, `clips approve`), and their drawing. Seen only in a scratch environment on the real Autonomous-HR pages. The first Surface run will show whether the Mac side (opening the file, `clips approve`) works.
 
+## Built, not yet run on the Surface (2026-10-08, record section 23)
+
+`clips redo <project> [clip]`: bulk or single redraw from `redo.txt`; a partial run never deletes clips on the Mac. The rsync line now has `--delete`.
+
 ## Next task
 
 0. **After the rsync below, run Autonomous-HR (`clips 'https://raosiddharthp.github.io/The-Autonomous-HR/'`).** A text file opens on the Mac: delete lines you do not want, save, type `clips approve`. Watch a card grid and the IAM table in Resolve.

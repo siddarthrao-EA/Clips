@@ -48,11 +48,12 @@ Ask before deleting or replacing anything in `~/Movies/Clips/` other than throug
 
 ## Commands
 
+- Redraw clips of a finished project: `clips redo <project>` (writes then reads `~/Movies/Clips/<project>/redo.txt`), or `clips redo <project> <clip>` for one. A partial run never deletes clips on the Mac (record section 23).
 - Start a run: `clips <link>` (a link with `?` or `&` inside single quotes). Follow it: `clips status` and
   `tail -8 ~/Movies/Clips/clips.log`. A run of VaultRAG takes about ten minutes.
 - Test page: `https://raosiddharthp.github.io/VaultRAG/` (page name `vaultrag`).
 - Send code to the Surface, after committing:
-  `rsync -a --exclude .git ~/repos/Clips/ surface:repos/Clips/`
+  `rsync -a --delete --exclude .git ~/repos/Clips/ surface:repos/Clips/`
 - Check a figure fast on the Surface by drawing only its last frame:
   `ssh -n surface 'cd ~/repos/Clips && CLIPS_PAGE=$HOME/clips-work/vaultrag/page.json CLIPS_FIGURE=figure-01 ~/clips-env/bin/python -W ignore -m manim render -s --resolution 1920,1080 --media_dir /tmp/chk -v ERROR -o f01 clips/draw_figure.py Figure'`
   then copy the picture to the Mac to look at it, and delete `/tmp/chk`.

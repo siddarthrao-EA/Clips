@@ -2,6 +2,8 @@
 
   python -m clips.run discover <link>       list the pages of the project that starts at this link
   python -m clips.run start <link> <name> [page ...]   start a run in the background (refused while another run is active)
+  python -m clips.run redo <name> [clip ...]   redraw named clips of an earlier run (no names: those in redo.txt)
+  python -m clips.run clips <name>          list the clips of an earlier run, one per line (CLIP <name> | <kind> | <summary>)
   python -m clips.run status                the state of the run, in plain words
   python -m clips.run poll                  the same for the Mac's collector, one fact per line
   python -m clips.run collected <name> <figure>   the Mac has a proven copy: delete the Surface copy
@@ -315,7 +317,7 @@ def start(link, name, *addresses):
         shutil.rmtree(os.path.join(here, old), ignore_errors=True)
     os.makedirs(os.path.join(here, "ready"), exist_ok=True)
     save({"name": name, "link": link, "pages": list(addresses), "pid": None, "state": "starting", "started": time.time(), "figure": "", "number": 0,
-          "total": 0, "figures": [], "drawn": [], "failed_figures": [], "lines": [], "notes": [], "result": "", "temperature": 0})
+          "total": 0, "figures": [], "drawn": [], "failed_figures": [], "lines": [], "notes": [], "result": "", "temperature": 0, "mode": "full"})
     log = open(os.path.join(here, "run.log"), "w")
     subprocess.Popen([sys.executable, "-m", "clips.run", "work", link, name, *addresses], stdin=subprocess.DEVNULL,
                              stdout=log, stderr=log, start_new_session=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -333,6 +335,142 @@ def start(link, name, *addresses):
     return 0
 
 
+def page_files(name):
+    """The page.json files of an earlier run, in page order."""
+    here = folder(name)
+    try:
+        return sorted(os.path.join(here, f) for f in os.listdir(here) if re.fullmatch(r"page\d\d\.json", f))
+    except OSError:
+        return []
+
+
+def known_clips(name):
+    """[(page.json path, figure dict)] for every clip an earlier run of this project made a plan for."""
+    out = []
+    for path in page_files(name):
+        try:
+            out.extend((path, f) for f in json.load(open(path, encoding="utf-8"))["figures"] if f.get("file"))
+        except (OSError, ValueError, KeyError):
+            continue
+    return out
+
+
+def clip_list(name):
+    for _, f in known_clips(name):
+        print(f'CLIP {f["file"]} | {f.get("kind") or "diagram"} | {f.get("summary") or f.get("title") or f.get("label") or ""}')
+    return 0
+
+
+def asked_for(name, clips):
+    """The clip names to redraw: those given, else those left in redo.txt."""
+    from . import approval
+    if clips:
+        return set(clips)
+    try:
+        return approval.approved(open(os.path.join(folder(name), "redo.txt"), encoding="utf-8").read())
+    except OSError:
+        return set()
+
+
+def rework(name, *clips):
+    """A partial run: only the named clips are drawn again, from the page files an earlier run left on the Surface. The pages
+    are not downloaded or read again, and nothing already on the Mac is deleted."""
+    here = folder(name)
+    status = load(name)
+    status["pid"] = os.getpid()
+    save(status)
+    from . import render
+    notes = status["notes"]
+
+    def step(state, **more):
+        status.update(state=state, **more)
+        status["temperature"] = round(render.hottest())
+        save(status)
+
+    try:
+        wanted = asked_for(name, clips)
+        known = known_clips(name)
+        plan = {}
+        for path, f in known:
+            if f["file"] in wanted:
+                plan.setdefault(path, []).append(f)
+        for missing in sorted(wanted - {f["file"] for _, f in known}):
+            notes.append(f"{missing} is not a clip of this project; it was skipped.")
+        status["figures"] = [f["file"] for fs in plan.values() for f in fs]
+        total = len(status["figures"])
+        if not total:
+            step("done", result="None of the named clips exist in this project, so nothing was drawn.")
+            return 0
+        done, code = 0, 0
+        for number, (path, figs) in enumerate(plan.items(), 1):
+            offset = done
+            page_number = int(re.search(r"page(\d\d)\.json", path).group(1))
+
+            def tell(state, fig, n, _total, line=None, ok=None):
+                if line:
+                    status["lines"].append(line)
+                    status["drawn" if ok else "failed_figures"].append(fig)
+                step(state, figure=fig, number=offset + n, total=total, page=page_number)
+
+            code = render.main(path, os.path.join(here, "work"), [f["id"] for f in figs], ready=os.path.join(here, "ready"), tell=tell, notes=notes)
+            if code:
+                break
+            done += len(figs)
+        good = len(status["drawn"])
+        if code:
+            step("stopped", result=f"Stopped: the Surface did not cool below {render.COOL_START_C} C in "
+                                   f"{render.COOL_WAIT_S // 60} minutes. {good} of {total} clips were drawn. Run it again later.")
+        else:
+            bad = status["failed_figures"]
+            step("done", result=f"{good} of {total} clips drawn again." + (f" Failed: {', '.join(bad)}." if bad else ""))
+        return code
+    except Exception as problem:
+        step("failed", result=f"Failed while {status['state']}: {str(problem)[:200]}")
+        return 1
+    finally:
+        shutil.rmtree(os.path.join(here, "work"), ignore_errors=True)
+
+
+def redo(name, *clips):
+    if not NAME_OK.match(name):
+        print(f"REFUSED the name {name!r} is not usable")
+        return 2
+    now = load()
+    if condition(now) == "active":
+        print(f"BUSY {now['name']}")
+        return 3
+    before = load(name)
+    if not before or not known_clips(name):
+        print("REFUSED no earlier run of this project is on the Surface; run the whole project first")
+        return 4
+    wanted = asked_for(name, clips)
+    if not wanted:
+        print("REFUSED no clips are named (redo.txt has no line without a #)")
+        return 4
+    found = wanted & {f["file"] for _, f in known_clips(name)}
+    if not found:
+        print("REFUSED none of the named clips exist in this project")
+        return 4
+    os.makedirs(os.path.join(folder(name), "ready"), exist_ok=True)               # what is waiting there is kept, not wiped
+    save({"name": name, "link": before["link"], "pages": before.get("pages", []), "pid": None, "state": "starting", "started": time.time(), "figure": "",
+          "number": 0, "total": 0, "figures": [], "drawn": [], "failed_figures": [], "lines": [], "notes": [], "result": "", "temperature": 0, "mode": "partial"})
+    log = open(os.path.join(folder(name), "run.log"), "w")
+    subprocess.Popen([sys.executable, "-m", "clips.run", "rework", name, *clips], stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                     start_new_session=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    for _ in range(100):
+        if (load(name) or {}).get("pid"):
+            break
+        time.sleep(0.1)
+    else:
+        print("REFUSED the run did not start; see run.log on the Surface")
+        return 4
+    with open(CURRENT + ".part", "w") as f:
+        f.write(name)
+    os.replace(CURRENT + ".part", CURRENT)
+    print(f"STARTED {name} {len(found)} of {len(wanted)} named clips")
+    return 0
+
+
 def poll():
     status = load()
     print("STATE", condition(status))
@@ -341,6 +479,7 @@ def poll():
         print("FIGURES", *status["figures"])
         print("RESULT", status["result"] or ("The run on the Surface ended without finishing. See ~/clips-work/"
                                              f"{status['name']}/run.log on the Surface." if condition(status) == "died" else ""))
+        print("MODE", status.get("mode", "full"))
         print("NOTES", len(status["notes"]))
         if status["state"] == "waiting for approval" and condition(status) == "active":
             print("APPROVAL", "yes")
@@ -401,7 +540,8 @@ def collected(name, fig):
 
 
 if __name__ == "__main__":
-    commands = {"start": start, "work": work, "poll": poll, "status": show, "collected": collected, "discover": discover}
+    commands = {"start": start, "work": work, "poll": poll, "status": show, "collected": collected, "discover": discover,
+                "redo": redo, "rework": rework, "clips": clip_list}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     os.makedirs(ROOT, exist_ok=True)

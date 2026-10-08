@@ -3,6 +3,7 @@
 #
 #   clips <link>     start a run for that page, or for every page of the project it leads (the list is shown first)
 #   clips status     show what the run is doing
+#   clips redo <project> [clip]   redraw the clips named in ~/Movies/Clips/<project>/redo.txt, or just the one clip named
 #   clips approve    after you have edited the list of parts (parts.txt), let the run go on
 #
 # A collector runs in the background on the Mac. It copies each finished clip to ~/Movies/Clips/<page name>/,
@@ -90,7 +91,7 @@ collect() {          # the background collector; ends when the run has ended and
     (( took )) && continue
     [[ -n $(field "$out" READY) ]] && { sleep 15; continue }
     if [[ $state != active && -z $(field "$out" READY) ]]; then
-      if [[ $state == done && -d "$DEST/$name" ]]; then        # clips of figures no longer on the page go, only now
+      if [[ $state == done && $(field "$out" MODE) != partial && -d "$DEST/$name" ]]; then   # clips of figures no longer on the page go, only after a whole run
         local old id
         for old in "$DEST/$name"/*_(solid.mp4|clear.mov)(N); do
           id=${${old:t}%_*}
@@ -129,6 +130,40 @@ case ${1:-} in
     else
       print "Collector: not needed, no run is active"
     fi ;;
+  redo)
+    project=${2:-}; clip=${3:-}
+    if [[ -z $project ]]; then print "Use:  clips redo <project> [clip]"; exit 1; fi
+    file="$DEST/$project/redo.txt"
+    if [[ -z $clip ]]; then
+      if [[ ! -f $file ]]; then          # no list yet: write one with every clip commented out
+        if ! out=$(remote clips "${(qq)project}" 2>&1); then print "The Surface cannot be reached right now (connection name: $HOST)."; exit 1; fi
+        names=(${(f)"$(field "$out" CLIP)"})
+        if (( ! ${#names} )); then print "No clips of \"$project\" are known on the Surface. Run the whole project first."; exit 1; fi
+        mkdir -p "$DEST/$project"
+        {
+          print "# Clips of \"$project\" to draw again. Take the # off the start of each line you want redrawn, save, then type:  clips redo $project"
+          print "# Only the name before the first | counts. A clip not listed here is left exactly as it is."
+          for n in $names; do print "# $n"; done
+        } > "$file"
+        open -t "$file" 2>/dev/null
+        print "A list of the clips was written to $file and opened. Remove the # from the lines you want redrawn, save, and type: clips redo $project"
+        exit 0
+      fi
+      if ! grep -qvE '^[[:space:]]*(#|$)' "$file"; then print "$file has no clip without a # in front. Nothing to do."; exit 1; fi
+      if ! rsync -a "$file" "${HOST}:clips-work/$project/redo.txt"; then print "The list could not be sent to the Surface. Try again."; exit 1; fi
+    fi
+    if ! out=$(remote redo "${(qq)project}" ${clip:+"${(qq)clip}"} 2>&1); then
+      case $out in
+        BUSY*)    print "A run is already active for \"${out#BUSY }\". Wait for it to end; clips status shows progress." ;;
+        REFUSED*) print "Not started: ${out#REFUSED }." ;;
+        *)        print "The Surface cannot be reached right now (connection name: $HOST)."; [[ -n $out ]] && print -r -- "$out" ;;
+      esac
+      exit 1
+    fi
+    say "$project: redo started (${out#STARTED })"
+    start_collector
+    print "Started again: ${out#STARTED }. New clips replace the old ones in $DEST/$project; nothing else is touched."
+    print "Progress: clips status" ;;
   approve)
     poll=$(remote poll 2>/dev/null) || { print "The Surface cannot be reached right now (connection name: $HOST)."; exit 1 }
     name=$(field "$poll" NAME)
@@ -182,5 +217,6 @@ case ${1:-} in
   *)
     print "Use:  clips <link>     start a run for a web page"
     print "      clips status     show what the run is doing"
+    print "      clips redo <project> [clip]   redraw the clips in the project's redo.txt, or one clip"
     print "      clips approve    let a run go on after you have edited its list of parts" ;;
 esac

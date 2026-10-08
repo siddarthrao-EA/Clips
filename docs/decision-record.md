@@ -336,3 +336,13 @@ Why: the Autonomous-HR run made 78 clips. Siddarth will want to change several c
 **Decided 2026-10-08 (chosen over a scene file per clip): no Manim file per clip.** The one drawer `clips/draw_figure.py` draws every clip from the page data, so there is no per-clip code to edit by hand, go stale, or clash with a later change of look. Git holds the latest drawer; its history stays (old versions are not rewritten out of git). The Surface's copy of the code is made to hold only the latest files (the rsync line gets `--delete`).
 
 **Already so, kept:** clips are never put on git; the Surface deletes a clip only after the Mac's copy is proven identical by checksum (section 5).
+
+## 23. Built 2026-10-08: redo (section 22 as decided)
+
+- `clips redo <project>`: if `~/Movies/Clips/<project>/redo.txt` does not exist, the Mac asks the Surface for the clips of the project, writes the file with every clip as a `#` line (name | kind | summary), opens it and stops. Remove the `#` from the clips to redraw, save, run the same command again. The file is sent to the Surface and a partial run starts. The file is kept, so a line left uncommented is redrawn again the next time.
+- `clips redo <project> <clip>`: one clip, the file is not used.
+- A partial run (`mode: partial` in the run's status) reads the saved `pageNN.json` files, draws only the named clips, and never deletes anything on the Mac. The "no longer on the page" clean-up of the collector now happens only after a whole run. Clips that were not approved in the first run have no plan on the Surface and cannot be redone; a whole run is needed.
+- Refused with a plain message: no earlier run on the Surface, no uncommented line, none of the named clips exist, another run active. Names that do not exist are skipped with a note.
+- The code on the Surface is kept as the latest files only: the rsync line is now `rsync -a --delete --exclude .git ~/repos/Clips/ surface:repos/Clips/` (CLAUDE.md).
+- Tested in a scratch copy where the Mac script and the Surface code ran on one machine (stand-in `ssh` and `rsync`): the template, an empty file, a refused run. **Not tested:** over the real SSH to the Surface; a redo while the Mac is asleep; redo of a clip whose page was edited (it uses the saved plan, not the edited page).
+
