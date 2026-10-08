@@ -346,3 +346,10 @@ Why: the Autonomous-HR run made 78 clips. Siddarth will want to change several c
 - The code on the Surface is kept as the latest files only: the rsync line is now `rsync -a --delete --exclude .git ~/repos/Clips/ surface:repos/Clips/` (CLAUDE.md).
 - Tested in a scratch copy where the Mac script and the Surface code ran on one machine (stand-in `ssh` and `rsync`): the template, an empty file, a refused run. **Not tested:** over the real SSH to the Surface; a redo while the Mac is asleep; redo of a clip whose page was edited (it uses the saved plan, not the edited page).
 
+
+## 24. Collector copies can no longer hang (2026-10-08)
+
+Found on the Autonomous-HR run: after the Mac slept (12:35 to 20:36) the collector recovered, then one copy (`page09_cards01`, 81 MB of a clear file) made no progress from 21:30 to past 22:24 while the Surface waited. The copy had no timeout, so a link that died silently could hold the whole run for hours. Cause of the first gap: the Mac sleeping or the connection dropping (`Connection reset by peer`); the Surface waited, as designed.
+- Every ssh the `clips` command runs now has a keep-alive (a dead link ends in about a minute) and every copy has `--timeout=120` (no progress for 2 minutes fails and is tried again, as a failed copy always was).
+- Checked in a scratch copy (stand-in `ssh` and `rsync`): the list, redo and collect steps still work. **Not tested:** a real dead link on the Mac and Surface.
+- Not changed: the Mac sleeping still pauses a run. Keeping it awake while a run is active (for example `caffeinate`) is not decided.

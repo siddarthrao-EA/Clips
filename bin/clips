@@ -18,7 +18,9 @@ PIDFILE="$DEST/.collector.pid"
 ME=${0:A}
 REMOTE='cd ~/repos/Clips && ~/clips-env/bin/python -m clips.run'
 
-remote() { ssh -n -o ConnectTimeout=10 -o BatchMode=yes "$HOST" "$REMOTE $*" }
+SSH_OPTS="-o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=4"   # a dead link ends in about a minute
+RSYNC=(rsync -a --timeout=120 -e "ssh $SSH_OPTS")                                                       # a copy with no progress for 2 minutes fails, and is tried again
+remote() { ssh -n ${=SSH_OPTS} "$HOST" "$REMOTE $*" }
 field()  { print -r -- "$1" | awk -v k="$2" '$1==k { $1=""; sub(/^ /, ""); print }' }
 say()    { print -r -- "$(date '+%d %b %H:%M:%S')  $*" >> "$LOG" }
 notify() {
@@ -51,7 +53,7 @@ start_collector()   { nohup "$ME" _collect >> "$LOG" 2>&1 &! }
 collect_one() {      # copy one clip, prove it, put it in place, then delete it from the Surface
   local name=$1 fig=$2 dir="$DEST/$1" inbox="$DEST/$1/.incoming"
   mkdir -p "$inbox" || return 1
-  rsync -a "${HOST}:clips-work/$name/ready/" "$inbox/" || return 1
+  "${RSYNC[@]}" "${HOST}:clips-work/$name/ready/" "$inbox/" || return 1
   [[ -f "$inbox/$fig.ok" ]] || return 1
   if ! (cd "$inbox" && shasum -a 256 -c "$fig.ok" >/dev/null 2>&1); then
     rm -f "$inbox/${fig}_solid.mp4" "$inbox/${fig}_clear.mov" "$inbox/$fig.ok"
@@ -75,7 +77,7 @@ collect() {          # the background collector; ends when the run has ended and
     [[ -z $(field "$out" APPROVAL) && -n $name ]] && rm -f "$DEST/$name/.parts-opened"
     if [[ -n $(field "$out" APPROVAL) && ! -f "$DEST/$name/.parts-opened" ]]; then     # the run has a list of parts for approval
       mkdir -p "$DEST/$name"
-      if rsync -a "${HOST}:clips-work/$name/parts.txt" "$DEST/$name/parts.txt"; then
+      if "${RSYNC[@]}" "${HOST}:clips-work/$name/parts.txt" "$DEST/$name/parts.txt"; then
         : > "$DEST/$name/.parts-opened"
         open -t "$DEST/$name/parts.txt" 2>/dev/null
         notify "$name: a list of parts is open for you. Delete the lines you do not want, save, then type: clips approve"
@@ -150,7 +152,7 @@ case ${1:-} in
         exit 0
       fi
       if ! grep -qvE '^[[:space:]]*(#|$)' "$file"; then print "$file has no clip without a # in front. Nothing to do."; exit 1; fi
-      if ! rsync -a "$file" "${HOST}:clips-work/$project/redo.txt"; then print "The list could not be sent to the Surface. Try again."; exit 1; fi
+      if ! "${RSYNC[@]}" "$file" "${HOST}:clips-work/$project/redo.txt"; then print "The list could not be sent to the Surface. Try again."; exit 1; fi
     fi
     if ! out=$(remote redo "${(qq)project}" ${clip:+"${(qq)clip}"} 2>&1); then
       case $out in
@@ -169,7 +171,7 @@ case ${1:-} in
     name=$(field "$poll" NAME)
     if [[ -z $(field "$poll" APPROVAL) ]]; then print "No list of parts is waiting for approval."; exit 1; fi
     if [[ ! -f "$DEST/$name/parts.txt" ]]; then print "The list is not on the Mac yet: $DEST/$name/parts.txt"; exit 1; fi
-    if ! rsync -a "$DEST/$name/parts.txt" "${HOST}:clips-work/$name/parts.approved.txt"; then
+    if ! "${RSYNC[@]}" "$DEST/$name/parts.txt" "${HOST}:clips-work/$name/parts.approved.txt"; then
       print "The list could not be sent to the Surface. Try again."; exit 1
     fi
     say "$name: the list of parts was approved"
