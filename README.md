@@ -23,6 +23,7 @@ Use, typed on the Mac:
     clips redo <p> [c] redraw only some clips of project <p>: the clips listed in its redo.txt, or the one clip <c>.
                       A line can end with edits, each after a |:  hide kicker, subline, source  /  highlight "Two Words"  /  fill  /
                       size +1 "Some text"  /  scale 120%  /  text +2   (see clips/edits.py)
+                      Every clip also gets the defaults of defaults.txt (no kicker, subline or source; see the record).
     clips kill        stop the run that is active (asks first); finished clips are kept and still copied
     clips approve     after a text file of card grids and tables has opened: delete the lines you do not want, save, then type this
 

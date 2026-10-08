@@ -17,6 +17,7 @@ GROUPS = PAGE.get("groups", {})
 PROJECT = look.project_title(PAGE.get("project", ""))
 NOTES_FILE = os.environ.get("CLIPS_NOTES", "")
 EDITS = json.loads(os.environ.get("CLIPS_EDITS") or "{}")        # what a redo.txt line asked for (clips/edits.py)
+EXPLICIT = set(EDITS.get("explicit", []))                       # the keys this clip's own redo line asked for (the others are defaults)
 HIDE = set(EDITS.get("hide", []))                               # title block parts left out: kicker, subline, source
 MOTION = {"title_s": 1.3, "part_s": 1.18, "lag": 0.35, "arrow_s": 0.9, "hold_s": 3.0}   # approved 2026-10-06
 LINE_CHART_S = 2.0      # a line chart draws itself in this time (chosen 2026-10-08, to be confirmed on a clip)
@@ -37,7 +38,8 @@ def note(message):
 KIND = FIG.get("kind", "drawing")
 if EDITS.get("fill"):
     if KIND == "cards":
-        note(f'{FIG["id"]}: fill has no effect on card grids.')
+        if "fill" in EXPLICIT:
+            note(f'{FIG["id"]}: fill has no effect on card grids.')
     elif KIND == "drawing":
         ROOM["x0"], ROOM["x1"] = 48, 1872                         # side margins 96 px -> 48 px: a wide drawing becomes about 5.6% bigger
 if KIND == "table" and ("scale" in EDITS or "text" in EDITS):
@@ -45,16 +47,16 @@ if KIND == "table" and ("scale" in EDITS or "text" in EDITS):
                                                 dict(ROOM, x0=48, x1=1872) if EDITS.get("fill") else ROOM)
     for n in table_notes:
         note(n)
-elif "scale" in EDITS or "text" in EDITS:
+elif ("scale" in EDITS or "text" in EDITS) and ("scale" in EXPLICIT or "text" in EXPLICIT):
     note(f'{FIG["id"]}: scale and text apply to tables only; this clip is not a table.')
-if EDITS.get("size") and KIND != "drawing":
+if EDITS.get("size") and KIND != "drawing" and "size" in EXPLICIT:
     note(f'{FIG["id"]}: size applies to drawings only (for a table use text); nothing was changed.')
 SIZED = set()                                                    # texts that a size edit found
 
 
-def bump(text, px):
-    """px, plus what a size edit asks for this text."""
-    delta = edit_words.size_delta(EDITS, text) if KIND == "drawing" else 0
+def bump(text, px, label=False):
+    """px, plus what a size edit asks for this text (label=True: a loose label of a drawing)."""
+    delta = edit_words.size_delta(EDITS, text, label) if KIND == "drawing" else 0
     if delta:
         SIZED.add(" ".join(text.split()).lower())
     return px + delta
@@ -255,7 +257,7 @@ class Figure(Scene):
             subline = VGroup(*[txt(l, size, look.SUB) for l in lines]).arrange(DOWN, aligned_edge=LEFT, buff=size * 0.45 * U)
             subline.move_to(at_px(96, sub_y), aligned_edge=UP + LEFT)
         if "subline" in HIDE:
-            if subline is None:
+            if subline is None and "hide" in EXPLICIT:
                 note(f'{FIG["id"]}: this clip has no subline, so "hide subline" changed nothing.')
             subline = None
         title_in = ([] if "kicker" in HIDE else [kicker]) + ([title_words] if len(title_words) else [])
@@ -277,7 +279,7 @@ class Figure(Scene):
 
         def loose(t):
             colour = look.style_of(GROUPS, look.key_of(t["fill"]))["edge"] if look.is_colourful(t["fill"]) else look.SUB
-            px = bump(t["text"], max(12, min(20, t["size"] * k)))
+            px = bump(t["text"], max(12, min(20, t["size"] * k)), label=True)
             x_px, y_px = P(t["x"], t["y"])
             lines = [t["text"]]
             m = base_text(t["text"], px, colour)
@@ -577,7 +579,7 @@ class Figure(Scene):
             self.wait(FOCUS["hold_s"])
             self.play(amount.animate.set_value(0), run_time=FOCUS["lift_s"], rate_func=EVEN)
         self.wait(MOTION["hold_s"])
-        for item in EDITS.get("size", []) if KIND == "drawing" else []:
+        for item in EDITS.get("size", []) if KIND == "drawing" and "size" in EXPLICIT else []:
             for w in item["words"]:
                 if " ".join(w.split()).lower() not in SIZED:
                     note(f'{FIG["id"]}: the text "{w}" for size was not found in this clip.')

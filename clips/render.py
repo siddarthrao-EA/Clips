@@ -6,7 +6,7 @@ When run.py drives it, a hand-over folder is used as well: a finished clip is mo
 checksums written last, and the next figure starts only when the Mac has collected it and the folder is empty."""
 import glob, hashlib, json, os, resource, shutil, subprocess, sys, threading, time
 
-from . import look
+from . import edits as edit_words, look
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COOL_START_C = 60        # the next clip may start only when the machine is cooler than this
@@ -61,6 +61,9 @@ def wait_collected(ready, pause=5):
         time.sleep(pause)
 
 
+DEFAULTS = edit_words.load_defaults()[0]                    # defaults.txt: what every clip gets (record section 32)
+
+
 def manim(page, figure, work, name, extra, limit=900, notes_file="", edits=None):
     env = dict(os.environ, CLIPS_PAGE=os.path.abspath(page), CLIPS_FIGURE=figure, CLIPS_NOTES=notes_file, CLIPS_EDITS=json.dumps(edits or {}))
     cmd = [sys.executable, "-W", "ignore", "-m", "manim", "render", "--resolution", "1920,1080", "--fps", "25",
@@ -101,7 +104,7 @@ def main(page, out, wanted, ready=None, tell=None, notes=None, edits=None):
                          daemon=True).start()
         try:
             notes_file = os.path.join(out, f"_notes_{fig}.txt")
-            master = manim(page, fig, work, fig, ["--transparent", "--format", "mov"], notes_file=notes_file, edits=(edits or {}).get(fig))     # drawn once, lossless
+            master = manim(page, fig, work, fig, ["--transparent", "--format", "mov"], notes_file=notes_file, edits=edit_words.merge(DEFAULTS, (edits or {}).get(fig)))     # drawn once, lossless
             if notes is not None and os.path.exists(notes_file):
                 notes.extend(n for n in open(notes_file, encoding="utf-8").read().splitlines() if n and n not in notes)
                 os.remove(notes_file)

@@ -418,3 +418,14 @@ Siddarth reviewed in Resolve the clips of the full SLUDGE run (34 clips, house l
 
 **The 11th SLUDGE figure (first request of this series, "it has 11 SVG diagrams and the reader finds 10"):** closed. The SLUDGE page has 11 `<svg>` drawings and the run plan has figures 01 to 11 (the 11th is the phase timeline, `page01_fig11_phase-timeline`); the full run of 2026-10-09 drew all 11 with no "left out" Note. It was fixed on 2026-10-08 (section 14, the browser reads the page's CSS and the line chart is no longer dropped).
 
+## 32. Built 2026-10-09: the edits are defaults for every clip (decided by Siddarth: "all the edit comments I gave are now global, for all clips generated here on")
+
+His answers: **1b** hide the subline everywhere (cards and tables too, not only drawings), **2a** the orange block stays on the last word by default (a redo line's `highlight "..."` for more), **3b** no way to bring a hidden part back (no `show` word).
+- **`defaults.txt`** (repo root, committed, sent to the Surface by the usual `rsync`): the line `* | hide kicker, subline, source | fill | size +1 labels | scale 120% | text +2`. Read by `clips/edits.py` (`load_defaults`), applied in `clips/render.py` to every clip of every run and every redo. A clip's own line in `redo.txt` is added on top: `hide` and `size` add up, other values of the clip win (for example `scale 130%` replaces 120%).
+- **What each does:** the three small texts of the title block are never drawn; drawings get 48 px side margins (about 5.6% bigger) and every small label 1 px bigger (`size +1 labels`, new: it means the loose labels of a drawing, not the texts inside boxes); tables become 120% in both directions with cell text +2 px, as far as the frame allows (a Note says when one could not grow); card grids get only the hidden title texts. Fits and overlaps are handled as before (a label covered by a bar goes onto two lines).
+- **Not default, as decided:** `highlight` (specific to a title), and nothing brings a hidden part back. A Note about an edit that does not apply (fill on a card grid, no subline to hide) appears only when the clip's own line asked for it, never for a default.
+- **Not redrawn:** the clips already on the Mac keep their old look until they are drawn again (a full run, about 30 minutes for SLUDGE, or `clips redo`).
+- Changing a default means changing `defaults.txt` and recording it here.
+
+Checked 2026-10-09 in a scratch environment with the real fonts: a drawing (SLUDGE Fig 7.2 and Fig 5.1), a card grid and a table drawn with the defaults only: no kicker, subline or source, no Notes; a redo of two clips with no edits on their lines (the delivered file has nothing in the kicker, subline and source places and the headline is there); 57 unit tests pass. **Not tested:** on the real Surface and Mac; the look of `size +1 labels` on every kind of label of every SLUDGE figure (only Figs 2.1, 5.1, 7.2 and 12.1 seen); tables of other projects at 120%.
+

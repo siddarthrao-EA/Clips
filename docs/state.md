@@ -11,6 +11,7 @@ Confirmed by Siddarth on the real Mac and Surface, in Resolve (SLUDGE, 34 clips;
 - **Run:** `clips <link>` (all pages of a project, a list of parts to approve in `parts.txt`, then `clips approve`).
 - **Control:** `clips status`, `clips kill` (stops the run, keeps finished clips), `clips redo <project> [clip]` (bulk or single redraw from `redo.txt`; never deletes clips on the Mac).
 - **Edits on a redo line** (confirmed good on three clips): `hide kicker, subline, source`, `highlight "Words"`, `fill`, `size +1 "Text"`, `scale 120%`, `text +2`; grammar in `clips/edits.py`; record sections 22, 28 and 29. They apply to that redraw only.
+- **Defaults for every clip (2026-10-09, record section 32):** `defaults.txt`: no kicker, subline or source; drawings 48 px margins, labels +1 px; tables 120%, text +2 px. Built and tested in a scratch environment; not yet seen on the real machines. Old clips keep their old look until redrawn.
 - **Labels covered by a bar** go onto two lines in every clip (record section 29).
 - **The Mac stays awake during a run** (`caffeinate`, record section 25). Not seen to matter yet.
 - **Copies cannot hang** (keep-alive and timeouts, record section 24).
@@ -24,7 +25,7 @@ The Surface's Wi-Fi chip (Marvell, `mwifiex_pcie`) collapsed to about 11 Mbit/s 
 1. **Fixed 2026-10-09 (section 31):** a character no font can draw (an emoji) no longer stops a clip; it is left out and noted.
 2. **SLUDGE:** all 11 SVG figures are drawn (closed, section 31). Open: the simulation (section 8 of the page; scripted JavaScript with 4 scenarios, 6 stages, timed output lines); charts that are not SVG; pictures; figure titles when a page has no label.
 3. **Colour:** SLUDGE has 8 colour groups, the palette has 6, so two groups share a colour. A design question.
-4. **Edits are not remembered:** a full run, or a redo without the line, draws the parts again. Making them permanent is not decided.
+4. **Edits are defaults now (section 32):** the ones he gave are in `defaults.txt` for all clips; per-clip `highlight` stays on a redo line; no way to bring a hidden part back (his decision).
 5. **Not built:** `hide` for the headline or anything inside the diagram; `fill` on card grids; `size` on cards and tables; a "keep my edit" mark.
 6. Dropped with the narrowing to SLUDGE (section 25): sequence diagrams, state machines, HTML architecture diagrams, code blocks, the page-04 simulation of Autonomous-HR.
 7. The "distinct highlight colour" focus cue (not built). The broken `page-11.html` link on the Autonomous-HR site is his page's, not Clips'.

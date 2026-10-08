@@ -146,9 +146,8 @@ case ${1:-} in
         mkdir -p "$DEST/$project"
         {
           print "# Clips of \"$project\" to draw again. Take the # off the start of each line you want redrawn, save, then type:  clips redo $project"
-          print "# A clip not listed here is left exactly as it is. To leave parts of a clip's title block out, add after its line:  | hide kicker, subline, source"
-          print "# (kicker = small text top left, subline = text under the headline, source = text bottom right). It applies to that redraw only."
-          for n in $names; do print "# $n"; done
+          print "# A clip not listed here is left exactly as it is. Every clip already gets the defaults of defaults.txt (no kicker, subline or source, bigger drawings, labels and tables)."
+          print "# To add something for one clip, put it after its line, each after a |:  highlight \"Two Words\"  /  size +1 \"Some text\"  /  scale 130%  /  text +3   (see clips/edits.py)"
         } > "$file"
         open -t "$file" 2>/dev/null
         print "A list of the clips was written to $file and opened. Remove the # from the lines you want redrawn, save, and type: clips redo $project"

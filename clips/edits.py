@@ -5,7 +5,8 @@
 hide       leave parts of the title block out
 highlight  the words of the headline that go in the orange block (a phrase, in quotes)
 fill       drawings: the side margins go from 96 px to 48 px, so the drawing is about 5.6% bigger (tables: the same room)
-size       drawings: these texts get N pixels bigger (pixels on the 1920 x 1080 picture); can be given more than once
+size       drawings: these texts get N pixels bigger (pixels on the 1920 x 1080 picture); can be given more than once.
+           `size +1 labels` means every small label of a drawing (the loose texts that are not inside a box)
 scale      tables: width and height grow by this much (120% = 20% bigger), as far as the frame allows
 text       tables: all cell text gets N pixels bigger
 Other `|` fields on the line (kind, summary of the generated list) are ignored."""
@@ -63,10 +64,11 @@ def parse(text):
             elif word == "size":
                 number = re.match(r"^\s*([+-]?\d+(?:\.\d+)?)\s*(px)?\s*(.*)$", rest)
                 words = _quoted(rest)
-                if not number or not words or not -5 <= float(number.group(1)) <= 10:
-                    problems.append(f'{name}: "size {rest.strip()}" is not understood (use size +1 "First text", "Second text")')
+                labels = bool(number) and number.group(3).strip().lower() == "labels"
+                if not number or not (words or labels) or not -5 <= float(number.group(1)) <= 10:
+                    problems.append(f'{name}: "size {rest.strip()}" is not understood (use size +1 "First text", "Second text"  or  size +1 labels)')
                 else:
-                    edits.setdefault("size", []).append({"delta": float(number.group(1)), "words": words})
+                    edits.setdefault("size", []).append({"delta": float(number.group(1)), "words": [] if labels else words, "labels": labels})
             elif word == "scale":
                 pct = re.match(r"^\s*(\d+(?:\.\d+)?)\s*%\s*$", rest)
                 value = float(pct.group(1)) / 100 if pct else None
@@ -99,10 +101,40 @@ def find_phrase(words, phrase):
     return found
 
 
-def size_delta(edits, text):
-    """Pixels to add to this text (0 if no size edit names it)."""
+def size_delta(edits, text, label=False):
+    """Pixels to add to this text (0 if no size edit names it); label=True for a loose label of a drawing (`size +1 labels`)."""
     key = " ".join(text.split()).lower()
-    return sum(item["delta"] for item in edits.get("size", []) if any(" ".join(w.split()).lower() == key for w in item["words"]))
+    return sum(item["delta"] for item in edits.get("size", [])
+               if (label and item.get("labels")) or any(" ".join(w.split()).lower() == key for w in item["words"]))
+
+
+DEFAULTS_FILE = "defaults.txt"
+
+
+def load_defaults(root=None):
+    """The edits every clip gets (defaults.txt in the repo, the line whose name is `*`), or {}. Problems are returned as the second value."""
+    import os
+    path = os.path.join(root or os.path.dirname(os.path.dirname(os.path.abspath(__file__))), DEFAULTS_FILE)
+    try:
+        parsed, problems = parse(open(path, encoding="utf-8").read())
+    except OSError:
+        return {}, []
+    return parsed.get("*", {}), problems
+
+
+def merge(defaults, own):
+    """The edits for one clip: the defaults, then what the clip's own redo line asks for. hide adds up; size adds up; the others of the clip win.
+    "explicit" lists the keys the clip's own line asked for: only those are reported when they do not apply to the clip."""
+    out = {k: (list(v) if isinstance(v, list) else v) for k, v in (defaults or {}).items()}
+    for key, value in (own or {}).items():
+        if key == "hide":
+            out["hide"] = sorted(set(out.get("hide", [])) | set(value))
+        elif key == "size":
+            out["size"] = out.get("size", []) + list(value)
+        else:
+            out[key] = value
+    out["explicit"] = sorted((own or {}).keys())
+    return out
 
 
 def describe(edits):
@@ -115,7 +147,7 @@ def describe(edits):
     if edits.get("fill"):
         parts.append("with the side margins reduced (fill)")
     for item in edits.get("size", []):
-        parts.append(f'text {", ".join(item["words"])} {item["delta"]:+g} px')
+        parts.append(f'{"all labels" if item.get("labels") else "text " + ", ".join(item["words"])} {item["delta"]:+g} px')
     if "scale" in edits:
         parts.append(f'table scaled to {edits["scale"] * 100:g}%')
     if "text" in edits:

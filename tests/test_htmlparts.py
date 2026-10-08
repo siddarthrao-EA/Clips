@@ -142,7 +142,7 @@ class RedoLines(unittest.TestCase):
         self.assertEqual(got["page01_fig02_x"]["hide"], ["kicker", "source", "subline"])
         self.assertEqual(got["page01_fig02_x"]["highlight"], "Relationship Map")        # curly quotes from a text editor work
         self.assertTrue(got["page01_fig02_x"]["fill"])
-        self.assertEqual(got["page01_fig02_x"]["size"], [{"delta": 1.0, "words": ["Governance", "Risk & Cost"]}, {"delta": -2.0, "words": ["Other"]}])
+        self.assertEqual(got["page01_fig02_x"]["size"], [{"delta": 1.0, "words": ["Governance", "Risk & Cost"], "labels": False}, {"delta": -2.0, "words": ["Other"], "labels": False}])
         self.assertEqual((got["page01_table01_y"]["scale"], got["page01_table01_y"]["text"]), (1.2, 2.0))
         self.assertEqual(got["page01_fig03_z"], {})
         self.assertNotIn("page01_fig04_w", got)
@@ -167,6 +167,32 @@ class RedoLines(unittest.TestCase):
         e = {"size": [{"delta": 1, "words": ["Risk & Cost"]}, {"delta": 2, "words": ["risk & cost"]}]}
         self.assertEqual(edits.size_delta(e, "RISK  & COST"), 3)
         self.assertEqual(edits.size_delta(e, "Risk"), 0)
+
+
+class Defaults(unittest.TestCase):
+    def test_the_defaults_file_is_read(self):
+        d, problems = edits.load_defaults()
+        self.assertEqual(problems, [])
+        self.assertEqual(d["hide"], ["kicker", "source", "subline"])
+        self.assertTrue(d["fill"])
+        self.assertEqual((d["scale"], d["text"]), (1.2, 2.0))
+        self.assertEqual(d["size"], [{"delta": 1.0, "words": [], "labels": True}])
+
+    def test_labels_selector(self):
+        got, problems = edits.parse("* | size +1 labels | size +2 \"Risk\"\n")
+        self.assertEqual(problems, [])
+        self.assertEqual(edits.size_delta(got["*"], "Anything", label=True), 1)
+        self.assertEqual(edits.size_delta(got["*"], "Anything", label=False), 0)
+        self.assertEqual(edits.size_delta(got["*"], "risk", label=True), 3)
+
+    def test_merge_adds_hide_and_size_and_the_clips_own_value_wins(self):
+        d = {"hide": ["kicker"], "size": [{"delta": 1, "words": [], "labels": True}], "scale": 1.2, "text": 2}
+        m = edits.merge(d, {"hide": ["source"], "scale": 1.5, "highlight": "A B"})
+        self.assertEqual(m["hide"], ["kicker", "source"])
+        self.assertEqual((m["scale"], m["text"], m["highlight"]), (1.5, 2, "A B"))
+        self.assertEqual(m["explicit"], ["hide", "highlight", "scale"])
+        self.assertEqual(edits.merge(d, None)["explicit"], [])
+        self.assertEqual(d["hide"], ["kicker"])                 # the defaults themselves are not changed
 
 
 class RestyleTable(unittest.TestCase):

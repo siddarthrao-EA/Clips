@@ -1,0 +1,7 @@
+# What every clip of every project gets (decision record section 32). The line whose name is * is the one that counts.
+# It is read by clips/edits.py and used by every run and every redo; a clip's own line in redo.txt is added on top.
+#   hide kicker, subline, source   the three small texts of the title block are not drawn
+#   fill                           drawings: side margins 96 px -> 48 px (about 5.6% bigger); tables get the same room
+#   size +1 labels                 drawings: every small label gets 1 px bigger
+#   scale 120% | text +2           tables: 20% bigger, cell text 2 px bigger, as far as the frame allows
+* | hide kicker, subline, source | fill | size +1 labels | scale 120% | text +2
