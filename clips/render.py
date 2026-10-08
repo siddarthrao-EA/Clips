@@ -61,8 +61,8 @@ def wait_collected(ready, pause=5):
         time.sleep(pause)
 
 
-def manim(page, figure, work, name, extra, limit=900, notes_file="", hide=()):
-    env = dict(os.environ, CLIPS_PAGE=os.path.abspath(page), CLIPS_FIGURE=figure, CLIPS_NOTES=notes_file, CLIPS_HIDE=",".join(sorted(hide)))
+def manim(page, figure, work, name, extra, limit=900, notes_file="", edits=None):
+    env = dict(os.environ, CLIPS_PAGE=os.path.abspath(page), CLIPS_FIGURE=figure, CLIPS_NOTES=notes_file, CLIPS_EDITS=json.dumps(edits or {}))
     cmd = [sys.executable, "-W", "ignore", "-m", "manim", "render", "--resolution", "1920,1080", "--fps", "25",
            "--media_dir", work, "--disable_caching", "-v", "ERROR", "--progress_bar", "none", "-o", name, *extra,
            os.path.join(HERE, "draw_figure.py"), "Figure"]
@@ -73,9 +73,9 @@ def manim(page, figure, work, name, extra, limit=900, notes_file="", hide=()):
     return found[0]
 
 
-def main(page, out, wanted, ready=None, tell=None, notes=None, hide=None):
+def main(page, out, wanted, ready=None, tell=None, notes=None, edits=None):
     """ready: the hand-over folder (None = leave the clips in out, as before). tell: called with every change of state.
-    hide: {figure id: words of the title block to leave out} (redo.txt)."""
+    edits: {figure id: edits asked for on its redo.txt line} (clips/edits.py)."""
     tell = tell or (lambda *a, **k: None)
     data = json.load(open(page, encoding="utf-8"))
     figures = [f["id"] for f in data["figures"]]
@@ -101,7 +101,7 @@ def main(page, out, wanted, ready=None, tell=None, notes=None, hide=None):
                          daemon=True).start()
         try:
             notes_file = os.path.join(out, f"_notes_{fig}.txt")
-            master = manim(page, fig, work, fig, ["--transparent", "--format", "mov"], notes_file=notes_file, hide=(hide or {}).get(fig, ()))     # drawn once, lossless
+            master = manim(page, fig, work, fig, ["--transparent", "--format", "mov"], notes_file=notes_file, edits=(edits or {}).get(fig))     # drawn once, lossless
             if notes is not None and os.path.exists(notes_file):
                 notes.extend(n for n in open(notes_file, encoding="utf-8").read().splitlines() if n and n not in notes)
                 os.remove(notes_file)

@@ -374,10 +374,10 @@ def asked_for(name, clips):
 
 
 def redo_instructions(name):
-    """({clip name: words to hide}, problems) from the uncommented lines of redo.txt of this project."""
-    from . import approval
+    """({clip name: edits}, problems) from the uncommented lines of redo.txt of this project (clips/edits.py)."""
+    from . import edits
     try:
-        return approval.parse_redo(open(os.path.join(folder(name), "redo.txt"), encoding="utf-8").read())
+        return edits.parse(open(os.path.join(folder(name), "redo.txt"), encoding="utf-8").read())
     except OSError:
         return {}, []
 
@@ -407,11 +407,12 @@ def rework(name, *clips):
         for missing in sorted(wanted - {f["file"] for _, f in known}):
             notes.append(f"{missing} is not a clip of this project; it was skipped.")
         status["figures"] = [f["file"] for fs in plan.values() for f in fs]
-        hide_by_name = redo_instructions(name)[0]
+        from . import edits as edit_words
+        edits_by_name = redo_instructions(name)[0]
         for path, figs in plan.items():
             for f in figs:
-                if hide_by_name.get(f["file"]):
-                    notes.append(f'{f["file"]}: drawn without {", ".join(sorted(hide_by_name[f["file"]]))} (redo.txt).')
+                if any(edits_by_name.get(f["file"], {}).values()):
+                    notes.append(f'{f["file"]}: drawn {edit_words.describe(edits_by_name[f["file"]])} (redo.txt).')
         total = len(status["figures"])
         if not total:
             step("done", result="None of the named clips exist in this project, so nothing was drawn.")
@@ -427,8 +428,8 @@ def rework(name, *clips):
                     status["drawn" if ok else "failed_figures"].append(fig)
                 step(state, figure=fig, number=offset + n, total=total, page=page_number)
 
-            hide = {f["id"]: hide_by_name[f["file"]] for f in figs if hide_by_name.get(f["file"])}
-            code = render.main(path, os.path.join(here, "work"), [f["id"] for f in figs], ready=os.path.join(here, "ready"), tell=tell, notes=notes, hide=hide)
+            asked = {f["id"]: edits_by_name[f["file"]] for f in figs if any(edits_by_name.get(f["file"], {}).values())}
+            code = render.main(path, os.path.join(here, "work"), [f["id"] for f in figs], ready=os.path.join(here, "ready"), tell=tell, notes=notes, edits=asked)
             if code:
                 break
             done += len(figs)

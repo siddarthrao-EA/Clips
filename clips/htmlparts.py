@@ -236,6 +236,56 @@ def build_table(table, index, page_title, notes):
     return out
 
 
+def restyle_table(fig, scale=1.0, delta=0, room=ROOM):
+    """The same table, `scale` times as wide and as high, with its text `delta` px bigger (redo.txt: scale, text), laid out again from the
+    words in its cells. As large as the frame allows: if it would not fit, the scale comes down by 5% steps, then the text delta by 1 px.
+    Returns (new figure dict, notes)."""
+    notes = []
+    texts = [[" ".join(lines) for lines in r["cells"]] for r in fig["rows"]]
+    heads = [r["head"] for r in fig["rows"]]
+    room_w, room_h = room["x1"] - room["x0"], room["y1"] - room["y0"]
+
+    def lay(s, d):
+        size, head = fig["size"] + d, fig["head_size"] + d
+        total = min(sum(fig["widths"]) * s, room_w)
+        widths = [w * total / sum(fig["widths"]) for w in fig["widths"]]
+        rows = []
+        for cells, is_head in zip(texts, heads):
+            lines = [_wrap(t, head if is_head else size, CAPS_EM if is_head else MONO_EM, w - 24) for t, w in zip(cells, widths)]
+            h = max(len(c) for c in lines) * (head * 1.4 if is_head else size * 1.45) + 24
+            rows.append({"head": is_head, "cells": lines, "h": h, "pad": 12})
+        want = fig["h"] * s
+        have = sum(r["h"] for r in rows)
+        if have < want:                                               # the extra height is shared as padding above and below the text
+            extra = (want - have) / len(rows)
+            for r in rows:
+                r["h"] += extra
+                r["pad"] = 12 + extra / 2
+        return widths, rows, size, head
+
+    s, d = scale, delta
+    while True:
+        widths, rows, size, head = lay(s, d)
+        if sum(r["h"] for r in rows) <= room_h or (s <= 1.0 and d <= 0):
+            break
+        if s > 1.0:
+            s = max(1.0, round(s - 0.05, 2))
+        else:
+            d -= 1
+    height = sum(r["h"] for r in rows)
+    if (round(s, 2), d) != (round(scale, 2), delta):
+        notes.append(f'{fig["id"]}: the table does not fit the frame at scale {scale * 100:g}% and text {delta:+g} px; drawn at scale {s * 100:g}% and text {d:+g} px.')
+    if sum(widths) < sum(fig["widths"]) * s - 1:
+        notes.append(f'{fig["id"]}: the table cannot be wider than the frame ({room_w:g} px); it was made as wide as the frame.')
+    total = sum(widths)
+    x0, y0 = room["x0"] + (room_w - total) / 2, room["y0"] + max((room_h - height) / 2, 0)
+    y, laid = y0, []
+    for r in rows:
+        laid.append(dict(r, y=y))
+        y += r["h"]
+    return dict(fig, x=x0, y=y0, w=total, h=height, widths=widths, size=size, head_size=head, rows=laid), notes
+
+
 # ------------------------------------------------------------------ the page
 
 def build(parts, notes):

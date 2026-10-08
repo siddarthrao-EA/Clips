@@ -21,7 +21,8 @@ Use, typed on the Mac:
                       clips arrive in ~/Movies/Clips/<project name>/ as page01_fig01_<name>_solid.mp4 and _clear.mov
     clips status      what the run is doing
     clips redo <p> [c] redraw only some clips of project <p>: the clips listed in its redo.txt, or the one clip <c>.
-                      A line can end with  | hide kicker, subline, source  to leave those parts of the title block out.
+                      A line can end with edits, each after a |:  hide kicker, subline, source  /  highlight "Two Words"  /  fill  /
+                      size +1 "Some text"  /  scale 120%  /  text +2   (see clips/edits.py)
     clips kill        stop the run that is active (asks first); finished clips are kept and still copied
     clips approve     after a text file of card grids and tables has opened: delete the lines you do not want, save, then type this
 

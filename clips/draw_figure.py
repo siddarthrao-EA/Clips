@@ -9,14 +9,15 @@ from manim import (BOLD, DOWN, LEFT, NORMAL, UP, RIGHT, AnimationGroup, Arrow, C
                    Ellipse, FadeIn, GrowArrow, GrowFromEdge, LaggedStart, Line, Mobject, Rectangle, RoundedRectangle, Scene, Succession,
                    Text, ValueTracker, VGroup, VMobject, config, rate_functions)
 from svgelements import Path as SvgPath
-from clips import look
+from clips import edits as edit_words, htmlparts, look
 
 PAGE = json.load(open(os.environ["CLIPS_PAGE"], encoding="utf-8"))
 FIG = next(f for f in PAGE["figures"] if f["id"] == os.environ["CLIPS_FIGURE"])
 GROUPS = PAGE.get("groups", {})
 PROJECT = look.project_title(PAGE.get("project", ""))
 NOTES_FILE = os.environ.get("CLIPS_NOTES", "")
-HIDE = {w for w in os.environ.get("CLIPS_HIDE", "").split(",") if w}      # title block parts left out by a redo line: kicker, subline, source
+EDITS = json.loads(os.environ.get("CLIPS_EDITS") or "{}")        # what a redo.txt line asked for (clips/edits.py)
+HIDE = set(EDITS.get("hide", []))                               # title block parts left out: kicker, subline, source
 MOTION = {"title_s": 1.3, "part_s": 1.18, "lag": 0.35, "arrow_s": 0.9, "hold_s": 3.0}   # approved 2026-10-06
 LINE_CHART_S = 2.0      # a line chart draws itself in this time (chosen 2026-10-08, to be confirmed on a clip)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
@@ -31,6 +32,32 @@ NOTES = []
 def note(message):
     if message not in NOTES:
         NOTES.append(message)
+
+
+KIND = FIG.get("kind", "drawing")
+if EDITS.get("fill"):
+    if KIND == "cards":
+        note(f'{FIG["id"]}: fill has no effect on card grids.')
+    elif KIND == "drawing":
+        ROOM["x0"], ROOM["x1"] = 48, 1872                         # side margins 96 px -> 48 px: a wide drawing becomes about 5.6% bigger
+if KIND == "table" and ("scale" in EDITS or "text" in EDITS):
+    FIG, table_notes = htmlparts.restyle_table(FIG, EDITS.get("scale", 1.0), EDITS.get("text", 0),
+                                                dict(ROOM, x0=48, x1=1872) if EDITS.get("fill") else ROOM)
+    for n in table_notes:
+        note(n)
+elif "scale" in EDITS or "text" in EDITS:
+    note(f'{FIG["id"]}: scale and text apply to tables only; this clip is not a table.')
+if EDITS.get("size") and KIND != "drawing":
+    note(f'{FIG["id"]}: size applies to drawings only (for a table use text); nothing was changed.')
+SIZED = set()                                                    # texts that a size edit found
+
+
+def bump(text, px):
+    """px, plus what a size edit asks for this text."""
+    delta = edit_words.size_delta(EDITS, text) if KIND == "drawing" else 0
+    if delta:
+        SIZED.add(" ".join(text.split()).lower())
+    return px + delta
 
 
 def at_px(x, y):
@@ -135,10 +162,16 @@ class Figure(Scene):
         norm = lambda s: re.sub(r"\W", "", s).lower()
         wanted = {norm(e) for e in FIG.get("emphasis", [])}
         marked = [i for i, wd in enumerate(words) if norm(wd) in wanted] or ([len(words) - 1] if words else [])
+        if EDITS.get("highlight"):
+            found = edit_words.find_phrase(words, EDITS["highlight"])
+            if found:
+                marked = found
+            else:
+                note(f'{FIG["id"]}: the words "{EDITS["highlight"]}" are not in the headline "{title_text}"; the highlight stays as it was.')
         title_words, blocks, subline, rects = VGroup(), [], None, []
         sub_y = 222
         if words:
-            room = ROOM["x1"] - ROOM["x0"]
+            room = 1728                                          # the title keeps its own width, whatever fill does to the drawing
             layout = None
             for px, max_lines in ((64, 1), (56, 1), (48, 1), (56, 2), (48, 2), (42, 2), (38, 2)):
                 widths = [base_text(wd, px, look.INK, look.DISPLAY, True).width / U for wd in words]
@@ -208,13 +241,50 @@ class Figure(Scene):
 
         # ------------------------------------------------------------------ the figure
         built, box_mobs = [], []
+        BOXES = [st["rect"] for st in FIG["steps"] if st["kind"] == "box"]
 
         def loose(t):
             colour = look.style_of(GROUPS, look.key_of(t["fill"]))["edge"] if look.is_colourful(t["fill"]) else look.SUB
-            size = max(12, min(20, t["size"] * k))
-            m = base_text(t["text"], size, colour)
+            px = bump(t["text"], max(12, min(20, t["size"] * k)))
+            x_px, y_px = P(t["x"], t["y"])
+            lines = [t["text"]]
+            m = base_text(t["text"], px, colour)
+            width = m.width / U
+            left = x_px - {"middle": width / 2, "end": width}.get(t["anchor"], 0)
+            for r in BOXES:                                       # a box that starts to the right of the label's left edge and covers part of it
+                bx0, by0 = P(r["x"], r["y"])
+                bx1, by1 = P(r["x"] + r["w"], r["y"] + r["h"])
+                inside = left >= bx0 - 1 and left + width <= bx1 + 1
+                if inside or not (by0 < y_px + px * 0.3 and by1 > y_px - px * 0.8) or not (left < bx0 < left + width):
+                    continue
+                avail = bx0 - 12 - left
+                words = t["text"].split(" ")
+                best = None
+                for cut in range(1, len(words)):                  # two lines: the split that makes the longer line shortest
+                    a, b = " ".join(words[:cut]), " ".join(words[cut:])
+                    w = max(base_text(a, px, colour).width, base_text(b, px, colour).width) / U
+                    if best is None or w < best[0]:
+                        best = (w, a, b)
+                if best and best[0] <= avail:
+                    lines = [best[1], best[2]]
+                else:                                             # no split fits: the smallest size that still reads, and a Note
+                    note(f'{FIG["id"]}: the label "{t["text"]}" is covered by a bar and does not fit beside it even on two lines; drawn smaller.')
+                    f = max(MIN_FIT, min(1.0, avail / max(width, 1)))
+                    px *= f
+                    m = base_text(t["text"], px, colour)
+                    width = m.width / U
+                break
+            if len(lines) == 2:
+                note(f'{FIG["id"]}: the label "{t["text"]}" was put on two lines because a bar covered the end of it.')
+                lead = px * 1.3
+                parts = []
+                for n, text_line in enumerate(lines):
+                    part = base_text(text_line, px, colour)
+                    shift = {"middle": part.width / 2, "end": part.width}.get(t["anchor"], 0)
+                    parts.append(part.shift(at_px(x_px, y_px + (n - 0.5) * lead) - np.array([shift, 0, 0])))
+                return VGroup(*parts)
             shift = {"middle": m.width / 2, "end": m.width}.get(t["anchor"], 0)
-            return m.shift(at_px(*P(t["x"], t["y"])) - np.array([shift, 0, 0]))
+            return m.shift(at_px(x_px, y_px) - np.array([shift, 0, 0]))
 
         def card(r, texts):
             style = style_for(r["stroke"], r["fill"])
@@ -230,8 +300,8 @@ class Figure(Scene):
             if not texts:
                 return frame, [frame]
             avail = wpx - 24
-            name = fit(texts[0]["text"].upper(), 17, style["name"], look.DISPLAY, True, avail, "box")
-            subs = [fit(t["text"], 14, style["sub"], look.MONO, False, avail, "box") for t in texts[1:]]
+            name = fit(texts[0]["text"].upper(), bump(texts[0]["text"], 17), style["name"], look.DISPLAY, True, avail, "box")
+            subs = [fit(t["text"], bump(t["text"], 14), style["sub"], look.MONO, False, avail, "box") for t in texts[1:]]
             sub_group = VGroup(*subs) if subs else None
             if len(texts) >= 3:
                 sub_group.arrange(DOWN, aligned_edge=LEFT, buff=10 * U)
@@ -323,7 +393,7 @@ class Figure(Scene):
                     colour = look.VERM if r["head"] else look.INK
                     mobs = [txt(l.upper() if r["head"] else l, size, colour, look.DISPLAY if r["head"] else look.MONO, r["head"]) for l in lines]
                     block = VGroup(*mobs).arrange(DOWN, aligned_edge=LEFT, buff=size * 0.45 * U)
-                    cells.append(block.move_to(at_px(xs[ci] + 12, r["y"] + 12), aligned_edge=UP + LEFT))
+                    cells.append(block.move_to(at_px(xs[ci] + 12, r["y"] + r.get("pad", 12)), aligned_edge=UP + LEFT))
                 rule = Line(at_px(FIG["x"], r["y"] + r["h"]), at_px(FIG["x"] + FIG["w"], r["y"] + r["h"])).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
                 row_groups.append((r["head"], cells, rule))
             header = [g for g in row_groups if g[0]]
@@ -475,6 +545,10 @@ class Figure(Scene):
             self.wait(FOCUS["hold_s"])
             self.play(amount.animate.set_value(0), run_time=FOCUS["lift_s"], rate_func=EVEN)
         self.wait(MOTION["hold_s"])
+        for item in EDITS.get("size", []) if KIND == "drawing" else []:
+            for w in item["words"]:
+                if " ".join(w.split()).lower() not in SIZED:
+                    note(f'{FIG["id"]}: the text "{w}" for size was not found in this clip.')
         if NOTES_FILE and NOTES:
             with open(NOTES_FILE, "a", encoding="utf-8") as f:
                 f.write("\n".join(NOTES) + "\n")

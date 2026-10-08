@@ -27,33 +27,3 @@ def approved(text):
             names.add(line.split("|", 1)[0].strip())
     return names
 
-
-HIDE_WORDS = ("kicker", "subline", "source")      # the parts of a clip's title block that a redo line can hide
-
-
-def parse_redo(text):
-    """({file name: set of words to hide}, problems) from the uncommented lines of redo.txt. A line is
-    `name | hide kicker, subline, source`; other `|` fields (kind, summary) are ignored. Only words in HIDE_WORDS are accepted."""
-    import re
-    hide, problems = {}, []
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        fields = [f.strip() for f in line.split("|")]
-        name = fields[0]
-        if not name:
-            continue
-        hide.setdefault(name, set())
-        for field in fields[1:]:
-            found = re.match(r"(?i)^hide\s+(.+)$", field)
-            if not found:
-                continue
-            for word in re.split(r"[,\s]+", found.group(1).strip().lower()):
-                if not word:
-                    continue
-                if word in HIDE_WORDS:
-                    hide[name].add(word)
-                else:
-                    problems.append(f'{name}: "{word}" is not something that can be hidden (use: {", ".join(HIDE_WORDS)})')
-    return hide, problems

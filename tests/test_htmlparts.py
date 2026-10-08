@@ -1,6 +1,6 @@
 """Tests for clips/htmlparts.py, approval.py and the part names in pages.py. Run:  python3 -m unittest tests.test_htmlparts"""
 import unittest
-from clips import approval, htmlparts, look, pages
+from clips import approval, edits, htmlparts, look, pages
 
 
 def block(text, size=14):
@@ -133,20 +133,69 @@ class Approval(unittest.TestCase):
 
 
 class RedoLines(unittest.TestCase):
-    def test_hide_words_on_a_line(self):
-        hide, problems = approval.parse_redo("# a | b\npage01_fig01_x | hide kicker, subline, source\npage01_fig02_y\n# page01_fig03_z | hide source\n")
-        self.assertEqual(hide, {"page01_fig01_x": {"kicker", "subline", "source"}, "page01_fig02_y": set()})
+    def test_every_edit_on_a_line(self):
+        text = ('# a | b\npage01_fig02_x | hide kicker, subline, source | highlight \u201cRelationship Map\u201d | fill | '
+                'size +1 "Governance", "Risk & Cost" | size -2 "Other"\npage01_table01_y | hide kicker, source | scale 120% | text +2\npage01_fig03_z\n'
+                '# page01_fig04_w | hide source\n')
+        got, problems = edits.parse(text)
         self.assertEqual(problems, [])
+        self.assertEqual(got["page01_fig02_x"]["hide"], ["kicker", "source", "subline"])
+        self.assertEqual(got["page01_fig02_x"]["highlight"], "Relationship Map")        # curly quotes from a text editor work
+        self.assertTrue(got["page01_fig02_x"]["fill"])
+        self.assertEqual(got["page01_fig02_x"]["size"], [{"delta": 1.0, "words": ["Governance", "Risk & Cost"]}, {"delta": -2.0, "words": ["Other"]}])
+        self.assertEqual((got["page01_table01_y"]["scale"], got["page01_table01_y"]["text"]), (1.2, 2.0))
+        self.assertEqual(got["page01_fig03_z"], {})
+        self.assertNotIn("page01_fig04_w", got)
 
     def test_kind_and_summary_fields_are_ignored(self):
-        hide, _ = approval.parse_redo("p1 | cards | 6 cards, 3 per row | hide Source\n")
-        self.assertEqual(hide, {"p1": {"source"}})
+        got, _ = edits.parse("p1 | cards | 6 cards, 3 per row | hide Source\n")
+        self.assertEqual(got, {"p1": {"hide": ["source"]}})
 
-    def test_unknown_word_is_a_problem(self):
-        hide, problems = approval.parse_redo("p1 | hide kicker, title\n")
-        self.assertEqual(hide, {"p1": {"kicker"}})
-        self.assertEqual(len(problems), 1)
-        self.assertIn("title", problems[0])
+    def test_mistakes_are_problems_and_name_the_line(self):
+        got, problems = edits.parse('p1 | hide kicker, titel | scale 20% | size x "a" | text +99 | highlight\n')
+        self.assertEqual(got["p1"]["hide"], ["kicker"])
+        self.assertEqual(len(problems), 5)
+        self.assertTrue(all(p.startswith("p1:") for p in problems))
+
+    def test_phrase_in_the_headline(self):
+        words = "RUNNING COST VS. COST OF INACTION".split()
+        self.assertEqual(edits.find_phrase(words, "Cost of Inaction"), [3, 4, 5])      # not the first COST
+        self.assertEqual(edits.find_phrase(words, "cost"), [1, 3])
+        self.assertEqual(edits.find_phrase(words, "nothing here"), [])
+
+    def test_size_delta_matches_whole_text_ignoring_case(self):
+        e = {"size": [{"delta": 1, "words": ["Risk & Cost"]}, {"delta": 2, "words": ["risk & cost"]}]}
+        self.assertEqual(edits.size_delta(e, "RISK  & COST"), 3)
+        self.assertEqual(edits.size_delta(e, "Risk"), 0)
+
+
+class RestyleTable(unittest.TestCase):
+    def table(self, rows):
+        return htmlparts.build_table(table(rows, cols=4), 1, "P", [])[0]
+
+    def test_scale_and_text(self):
+        fig = self.table(6)
+        new, notes = htmlparts.restyle_table(fig, 1.2, 2)
+        self.assertEqual(notes, [])
+        self.assertAlmostEqual(new["w"] / fig["w"], 1.2, places=2)
+        self.assertAlmostEqual(new["h"] / fig["h"], 1.2, places=2)
+        self.assertEqual((new["size"], new["head_size"]), (fig["size"] + 2, fig["head_size"] + 2))
+        self.assertTrue(new["rows"][0]["head"])
+        self.assertEqual([c for r in new["rows"] for c in r["cells"]][0], htmlparts._wrap(" ".join(fig["rows"][0]["cells"][0]), new["head_size"], htmlparts.CAPS_EM, new["widths"][0] - 24))
+
+    def test_never_leaves_the_frame_and_says_so(self):
+        fig = self.table(14)                                      # already tall
+        new, notes = htmlparts.restyle_table(fig, 1.2, 2)
+        self.assertLessEqual(new["y"] + new["h"], htmlparts.ROOM["y1"] + 1)
+        self.assertLessEqual(new["x"] + new["w"], htmlparts.ROOM["x1"] + 1)
+        self.assertTrue(notes)
+
+    def test_no_words_lost(self):
+        fig = self.table(5)
+        new, _ = htmlparts.restyle_table(fig, 1.2, 2)
+        before = [" ".join(" ".join(c) for c in r["cells"]).split() for r in fig["rows"]]
+        after = [" ".join(" ".join(c) for c in r["cells"]).split() for r in new["rows"]]
+        self.assertEqual(before, after)
 
 
 class Colours(unittest.TestCase):
