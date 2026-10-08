@@ -14,7 +14,7 @@
 - **Step-by-step assembly.** Every clip builds its design piece by piece and ends on a hold of the finished design.
 - 1920 x 1080, 25 frames per second. Length is set by content.
 - Two files per clip: `<name>_solid.mp4` (H.264 on the page's background colour) and `<name>_clear.mov` (ProRes 4444, transparent). **Confirmed transparent in Resolve 21.1 free.**
-- Looks like the page: colours and fonts are read from the page's own style sheet. A font that is not free is replaced by the closest free one and reported.
+- ~~Looks like the page: colours and fonts are read from the page's own style sheet.~~ **Superseded 2026-10-08 by section 16** (the house look). Original text: colours and fonts are read from the page's own style sheet. A font that is not free is replaced by the closest free one and reported.
 - No typeset maths formulas. LaTeX is not installed.
 
 ## 2. Decisions
@@ -166,7 +166,7 @@ Measured on 2026-10-08 (SLUDGE, `tools/measure_browser.py`, Surface idle, turbo 
 
 Decided 2026-10-08 (context: the clips go into longer videos Siddarth edits in Resolve, for a portfolio, client pitches and a YouTube channel; they must be error free):
 
-- **A clip looks exactly like the page.** The page stays the single source of truth. TOGAF, C4 or ArchiMate notation and any Google style apply to the pages Siddarth builds, not to the clips. Reason: a clip that differs from the published page would show two versions of one design, and choosing a symbol type for each box (ArchiMate) is a judgment the tool cannot make error free.
+- **SUPERSEDED the same day by section 16.** ~~A clip looks exactly like the page.~~ The page stays the single source of truth. TOGAF, C4 or ArchiMate notation and any Google style apply to the pages Siddarth builds, not to the clips. Reason: a clip that differs from the published page would show two versions of one design, and choosing a symbol type for each box (ArchiMate) is a judgment the tool cannot make error free.
 - Not decided and not needed now: a separate style layer on top of the exact redraw. Raised as an option; revisit only if Siddarth asks, and only once he names the style system (Material Design, or a link to the guide he means).
 
 Decided 2026-10-08, to be confirmed on a real clip in Resolve before it counts as settled (section 3 rule):
@@ -213,3 +213,25 @@ Open: how a repeated menu or header is kept from being clipped on every page; wh
 Checked 2026-10-08 on the machine that built it (Linux, Manim 0.21.0, Chromium, zsh), with a local test site of three pages standing in for the web and a stand-in for `ssh` that runs the Surface side on the same machine: prompt (`x` refused, `y` accepted, `n` stops, a link is added without duplicating, no terminal stops), list of three pages, three clips drawn, copied, proven identical and deleted, correct file names, old files removed at the end, a missing link reported. 8 unit tests of `pages.py` (`python3 -m unittest tests.test_pages`).
 
 Not checked: the real Surface and Mac (real `ssh`, macOS `shasum`, notifications); a real multi-page site such as The-Autonomous-HR (the web is not reachable from the build machine); the 30-page limit end to end (only in a unit test); heat, memory and time of a long run.
+
+## 16. The house look (2026-10-08): overrides "a clip looks exactly like the page"
+
+**Decided by Siddarth, 2026-10-08, after seeing the animated SLUDGE Fig 7.2 clip: every future clip looks like that video.** He offered no middle way (not a per-run option, not exact-like-page by default). The page's own colours and fonts no longer set the look. The page still supplies the content: its text, structure and order (sections 4, 12 and 13 stand).
+
+The reference is `docs/look/sludge_fig72_scene.py` (a Manim scene, 1920x1080, 25 fps, 37.6 s) and its still design, the Design canvas artboards "SLUDGE Component Diagram" (https://claude.ai/artifact/GjQwMHNqkvZdCLhZgyHWqw, private to Siddarth). What defines the look:
+
+- **Ground and colour:** near-black green `#0f1714`; off-white `#f1eee6` text; muted green-grey `#a8bcb0` for sub-labels; mint `#8fd1a3` outlines; cyan `#3bb8d9`; vermilion `#e0482b` (fill `#bc3419`); pink `#f3a3ba`; panel `#1b2b26`; soft line `#cfd8d1`.
+- **Type:** Unbounded (bold, capitals) for names and titles; IBM Plex Mono for sub-labels, captions and the key. Both free (Google Fonts).
+- **Shapes:** rounded cards (14 px corners at 1920 wide), thin lines, a dot at the start of every arrow, arrow heads, dashed fallback lines in vermilion, a pill callout joined by a ring-and-line link.
+- **Title block:** a kicker line with a vermilion "/" (`/ <PROJECT> · FIG. x · C4 LEVEL 3`), the title in wide capitals with one word on a vermilion highlight block that wipes in, a mono subline, a mono source line bottom right.
+- **Motion:** the approved standard of section 3 (title 1.3 s, parts 1.18 s with 35% lag, arrows 0.9 s, hold 3.0 s), plus: dots pop in with their arrow; a highlight block wipes in from the left; a **focus effect** at the end (a veil dims everything except the path being talked about, a callout wipes in, then the veil lifts), 0.8 s dim, 0.9 s callout, 2.4 s hold, 0.8 s lift.
+- **Style source:** Siddarth's reference was the YouTube channel Search Party (dark ground, wide capitals plus mono, orange accent, circuit-line connectors, dimming of what is not in focus). The fonts used are free look-alikes, not the channel's typefaces. Only the presentation style is matched, never branding or logos.
+
+**This look is not final.** Siddarth will change transitions and effects as he audits more clips. Treat everything under "Motion" above, and the look generally, as a first version. A change to it needs a real clip watched in Resolve before it counts as settled (CLAUDE.md).
+
+**Not yet designed (needed before the drawer can produce this look from any page):**
+- Where the words the reference clip added by hand come from: the key (Agent, Human, External system, Runtime authority, Fallback path), the two arrow labels taken from another part of the page, the callout text, the kicker and the source line. A tool cannot invent them without risking errors on an enterprise design document.
+- Which colour a box gets (the page's own colour groups mapped to the palette, or a rule by role).
+- What the focus effect dims and what it highlights when the page gives no cue.
+- How the look applies to elements that are not diagrams (tables, cards, stat strips, charts, the simulation).
+- The transparent file (ProRes 4444) keeps the dark ground out; whether the solid file carries the ground and the transparent file only the drawing is not yet decided.

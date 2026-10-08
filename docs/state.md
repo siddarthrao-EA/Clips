@@ -1,5 +1,9 @@
 # Clips: state (2026-10-08)
 
+## Look of the clips: CHANGED 2026-10-08 (overrides the earlier design decision)
+
+**Every future clip must look like the animated SLUDGE Fig 7.2 video (the house look, decision record section 16), not like the page it came from.** The earlier decision "a clip looks exactly like the page" (record sections 1 and 14) is superseded. Siddarth will keep changing transitions and effects as he audits more clips, so the look is a first version and not final. Reference: `docs/look/sludge_fig72_scene.py`. Do not build or change the look without asking about the open points in section 16, and watch a real clip in Resolve before treating any motion or effect as settled.
+
 ## Where we are
 
 - Figures and the `clips` command work end to end on the real machines (run of 2026-10-06, 17:27: three VaultRAG
@@ -9,11 +13,9 @@
 
 ## Next task
 
-**Try the new code on the real machines.** Send it (`git pull` on the Mac, then the rsync line in CLAUDE.md), then:
-1. `clips 'https://raosiddharthp.github.io/SLUDGE/'` (one page): watch figures 1, 5, 8 and 9 in Resolve (new diagram reader, section 13). Clip names are now `page01_fig01_system-context` style.
-2. `clips 'https://raosiddharthp.github.io/The-Autonomous-HR/'` (11 pages): check the page list it shows before you answer `y` (section 15). The landing page has no SVG, so expect notes and few clips until HTML elements are built.
-
-Then, in the agreed order: charts that are not SVG (item 1), HTML elements such as tables, cards and stat strips (item 2), the simulation (item 4, needs its own design). Open decisions: figure titles (the reader takes the last line before a figure); pictures embedded as images (the HR index embeds its architecture diagram as base64).
+1. **Siddarth is running the new code on the real machines** (SLUDGE, then The-Autonomous-HR; see the steps in the last handoff: `git pull`, rsync to the Surface, `clips '<link>'`). Those clips are drawn in the OLD look (exactly like the page), because the house look is not built yet.
+2. **Design the house look for the drawer** (decision record section 16, "Not yet designed"): where the key, labels, callout, kicker and source line come from; how a box gets its colour; what the focus effect highlights; how the look reaches tables, cards, charts and the simulation; what the transparent file carries. One question at a time; build only when he says the design is final.
+3. Then, in the agreed order: charts that are not SVG, HTML elements (tables, cards, stat strips), the simulation. Open: figure titles (the reader takes the last line before a figure); pictures embedded as images.
 
 ## State of the machines
 
