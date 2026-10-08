@@ -278,3 +278,18 @@ Why: the first clip drawn by the tool (SLUDGE Fig 7.2) followed the page's own g
 Checked 2026-10-08 on the build machine: 14 unit tests of `layout.py` (28 tests in all); SLUDGE figures 1, 2, 4 and 7 drawn: Fig 7.2 now has the same right-angle layout as the clip made by hand, with the two overlapping boxes moved 28 units apart each; Fig 1.1 has right-angle arrows with separate entry points and no arrow through a box; figure 7 went through the whole render stage (35 s render here). On the KnowledgeFlow page, a denser page, the tool reports 2 arrows that run through another box, 1 overlap it cannot fix and 1 arrow between touching boxes, and draws them as the page has them.
 
 Not checked: the real Surface; any page other than SLUDGE and KnowledgeFlow; routes where a box is much taller than its neighbours; labels that sit near but not on an arrow; a figure with many arrows into one box.
+
+## 20. HTML parts of a page (tables, cards, diagrams built from HTML): design in progress (2026-10-08, not final, nothing built)
+
+Why: the Autonomous-HR run (2026-10-08) found no figures on 11 pages. Pages 04, 07 and 09, read in full, have no SVG, canvas or picture: every diagram, card grid, table and code block is HTML and CSS.
+- Page 04: a simulation (scenario pills, a phone chat, 8 pipeline nodes that turn active and done, a reasoning stream, an owner-approval card) and 8 step cards.
+- Page 07: 6 agent cards, a state machine (7 state rows, 10 transition rows), a sequence diagram (8 actors, about 44 absolutely positioned pieces), 7 tool rows, 4 HITL cards, 6 guardrail cards.
+- Page 09: an architecture diagram (2 dashed regions, 18 service boxes, 12 arrows written as the text characters + and an arrow glyph), 12 service cards, 6 Terraform code blocks, 6 control cards, 7 pipeline steps, 1 table.
+- No chart on these three pages. Class names differ by page and project (`arch-svc`, `agent-card` here; `dbox` in SLUDGE).
+
+**Decided 2026-10-08 (chosen over generic rules only, a per-project file, and markers only): generic rules plus an optional marker.**
+- Clips guesses with structural rules: repeated sibling boxes are a card grid; a `<table>` is a table; `<pre>` or code boxes are code blocks; a bordered group of boxes joined by arrow characters or positioned lines is a diagram.
+- Siddarth can force or fix any guess by putting `data-clip="diagram"`, `"cards"`, `"table"` or `"skip"` on an element in his page.
+- Clips lists what it recognised before it draws.
+
+Open: how that list is shown and approved; what each kind looks like in the house look and how it assembles (each needs a clip watched in Resolve); the simulation; code blocks; state or transition lists; how sizes, wrapping and long text are handled when an HTML box is redrawn.
