@@ -256,3 +256,11 @@ Checked 2026-10-08 on the build machine (Manim 0.21.0, ffmpeg, fonts installed):
 
 Not checked: the real Surface (fonts download there, speed, heat); Autonomous-HR or any page other than SLUDGE; titles longer than the title block; pages with emphasised heading words; figures with many boxes (the text-fit rule on small boxes); watching the clips in Resolve.
 Seen on SLUDGE figure 7: the page's Member App and Human Review Queue boxes overlap (a page flaw, now drawn as the page has them); and because colours go by order of first appearance across the whole project, the agents come out pink there, not mint as in the reference clip. SLUDGE has 8 colour groups, so two colours repeat.
+
+## 18. Tidy layout (2026-10-08): design in progress, not final, nothing built
+
+Why: the first clip drawn by the tool (SLUDGE Fig 7.2) followed the page's own geometry, which has slanted arrows and two overlapping boxes (Member App and Human Review Queue). The clip made by hand had right-angle arrows and no overlaps, and Siddarth wants that quality from the tool.
+
+**Decided 2026-10-08 (chosen over right-angle arrows only, and over a full automatic re-layout):** the tool tidies the page's layout in two ways, and never invents words or connections.
+1. **Right-angle arrows.** Each arrow leaves the edge of its box that faces the target and runs horizontal or vertical with at most two bends.
+2. **Automatic overlap fixing.** Boxes that overlap are nudged apart by the smallest move that clears them; every move, and any overlap that could not be fixed, is listed under Notes.
