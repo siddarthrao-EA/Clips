@@ -19,6 +19,10 @@ Recognition of card grids and tables from HTML, the approval file (`parts.txt`, 
 
 `clips redo <project> [clip]`: bulk or single redraw from `redo.txt`; a partial run never deletes clips on the Mac. The rsync line now has `--delete`.
 
+## Scope narrowed (2026-10-08, record section 25)
+
+Design is finalised on SLUDGE, a smaller project. Autonomous-HR specific items (sequence diagrams, state machines, HTML architecture diagram, code blocks, the page-04 simulation) are dropped. The Mac now stays awake during a run.
+
 ## Next task
 
 0. **After the rsync below, run Autonomous-HR (`clips 'https://raosiddharthp.github.io/The-Autonomous-HR/'`).** A text file opens on the Mac: delete lines you do not want, save, type `clips approve`. Watch a card grid and the IAM table in Resolve.

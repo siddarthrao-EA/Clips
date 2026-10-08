@@ -70,6 +70,7 @@ collect() {          # the background collector; ends when the run has ended and
   if collector_running; then exit 0; fi
   mkdir -p "$DEST"; print $$ > "$PIDFILE"
   trap 'rm -f "$PIDFILE"' EXIT
+  command -v caffeinate >/dev/null && caffeinate -i -s -w $$ >/dev/null 2>&1 &!      # the Mac does not sleep while this collector lives (it ends with the run)
   local out state name fig took misses=0
   while true; do
     if ! out=$(remote poll 2>/dev/null); then sleep 30; continue; fi
