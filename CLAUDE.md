@@ -48,7 +48,7 @@ Ask before deleting or replacing anything in `~/Movies/Clips/` other than throug
 
 ## Commands
 
-- Redraw clips of a finished project: `clips redo <project>` (writes then reads `~/Movies/Clips/<project>/redo.txt`), or `clips redo <project> <clip>` for one. A partial run never deletes clips on the Mac (record section 23).
+- Redraw clips of a finished project: `clips redo <project>` (writes then reads `~/Movies/Clips/<project>/redo.txt`), or `clips redo <project> <clip>` for one. A partial run never deletes clips on the Mac (record section 23). A redo line can leave parts of the title block out: `<clip name> | hide kicker, subline, source` (record section 28); it applies to that redraw only.
 - Stop the active run: `clips kill` (asks first; `clips kill -y` does not). It ends the run and the Manim and ffmpeg it started on the Surface, keeps the clips already drawn, and touches nothing on the Mac (record section 27). Never use `pkill -f` with a plain pattern over SSH: it matches its own command; write `[c]lips.run`.
 - Start a run: `clips <link>` (a link with `?` or `&` inside single quotes). Follow it: `clips status` and
   `tail -8 ~/Movies/Clips/clips.log`. A run of VaultRAG takes about ten minutes.

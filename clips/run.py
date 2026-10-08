@@ -373,6 +373,15 @@ def asked_for(name, clips):
         return set()
 
 
+def redo_instructions(name):
+    """({clip name: words to hide}, problems) from the uncommented lines of redo.txt of this project."""
+    from . import approval
+    try:
+        return approval.parse_redo(open(os.path.join(folder(name), "redo.txt"), encoding="utf-8").read())
+    except OSError:
+        return {}, []
+
+
 def rework(name, *clips):
     """A partial run: only the named clips are drawn again, from the page files an earlier run left on the Surface. The pages
     are not downloaded or read again, and nothing already on the Mac is deleted."""
@@ -398,6 +407,11 @@ def rework(name, *clips):
         for missing in sorted(wanted - {f["file"] for _, f in known}):
             notes.append(f"{missing} is not a clip of this project; it was skipped.")
         status["figures"] = [f["file"] for fs in plan.values() for f in fs]
+        hide_by_name = redo_instructions(name)[0]
+        for path, figs in plan.items():
+            for f in figs:
+                if hide_by_name.get(f["file"]):
+                    notes.append(f'{f["file"]}: drawn without {", ".join(sorted(hide_by_name[f["file"]]))} (redo.txt).')
         total = len(status["figures"])
         if not total:
             step("done", result="None of the named clips exist in this project, so nothing was drawn.")
@@ -413,7 +427,8 @@ def rework(name, *clips):
                     status["drawn" if ok else "failed_figures"].append(fig)
                 step(state, figure=fig, number=offset + n, total=total, page=page_number)
 
-            code = render.main(path, os.path.join(here, "work"), [f["id"] for f in figs], ready=os.path.join(here, "ready"), tell=tell, notes=notes)
+            hide = {f["id"]: hide_by_name[f["file"]] for f in figs if hide_by_name.get(f["file"])}
+            code = render.main(path, os.path.join(here, "work"), [f["id"] for f in figs], ready=os.path.join(here, "ready"), tell=tell, notes=notes, hide=hide)
             if code:
                 break
             done += len(figs)
@@ -443,6 +458,10 @@ def redo(name, *clips):
     before = load(name)
     if not before or not known_clips(name):
         print("REFUSED no earlier run of this project is on the Surface; run the whole project first")
+        return 4
+    problems = redo_instructions(name)[1]
+    if problems:
+        print("REFUSED " + problems[0])
         return 4
     wanted = asked_for(name, clips)
     if not wanted:

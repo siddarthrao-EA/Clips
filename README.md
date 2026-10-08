@@ -20,7 +20,8 @@ Use, typed on the Mac:
     clips <link>      start a run; for a project of several pages the list is shown for approval first;
                       clips arrive in ~/Movies/Clips/<project name>/ as page01_fig01_<name>_solid.mp4 and _clear.mov
     clips status      what the run is doing
-    clips redo <p> [c] redraw only some clips of project <p>: the clips listed in its redo.txt, or the one clip <c>
+    clips redo <p> [c] redraw only some clips of project <p>: the clips listed in its redo.txt, or the one clip <c>.
+                      A line can end with  | hide kicker, subline, source  to leave those parts of the title block out.
     clips kill        stop the run that is active (asks first); finished clips are kept and still copied
     clips approve     after a text file of card grids and tables has opened: delete the lines you do not want, save, then type this
 

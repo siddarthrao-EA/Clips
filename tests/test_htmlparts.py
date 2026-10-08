@@ -132,6 +132,23 @@ class Approval(unittest.TestCase):
         self.assertEqual(approval.approved("# a | b\n\n  x | y \n"), {"x"})
 
 
+class RedoLines(unittest.TestCase):
+    def test_hide_words_on_a_line(self):
+        hide, problems = approval.parse_redo("# a | b\npage01_fig01_x | hide kicker, subline, source\npage01_fig02_y\n# page01_fig03_z | hide source\n")
+        self.assertEqual(hide, {"page01_fig01_x": {"kicker", "subline", "source"}, "page01_fig02_y": set()})
+        self.assertEqual(problems, [])
+
+    def test_kind_and_summary_fields_are_ignored(self):
+        hide, _ = approval.parse_redo("p1 | cards | 6 cards, 3 per row | hide Source\n")
+        self.assertEqual(hide, {"p1": {"source"}})
+
+    def test_unknown_word_is_a_problem(self):
+        hide, problems = approval.parse_redo("p1 | hide kicker, title\n")
+        self.assertEqual(hide, {"p1": {"kicker"}})
+        self.assertEqual(len(problems), 1)
+        self.assertIn("title", problems[0])
+
+
 class Colours(unittest.TestCase):
     def test_near_black_is_neutral(self):
         self.assertFalse(look.is_colourful("#1a1612"))

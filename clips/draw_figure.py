@@ -16,6 +16,7 @@ FIG = next(f for f in PAGE["figures"] if f["id"] == os.environ["CLIPS_FIGURE"])
 GROUPS = PAGE.get("groups", {})
 PROJECT = look.project_title(PAGE.get("project", ""))
 NOTES_FILE = os.environ.get("CLIPS_NOTES", "")
+HIDE = {w for w in os.environ.get("CLIPS_HIDE", "").split(",") if w}      # title block parts left out by a redo line: kicker, subline, source
 MOTION = {"title_s": 1.3, "part_s": 1.18, "lag": 0.35, "arrow_s": 0.9, "hold_s": 3.0}   # approved 2026-10-06
 LINE_CHART_S = 2.0      # a line chart draws itself in this time (chosen 2026-10-08, to be confirmed on a clip)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
@@ -188,8 +189,13 @@ class Figure(Scene):
                 size = 20 if wrap(sub_text, 20, 1728, 2) else 16
             subline = VGroup(*[txt(l, size, look.SUB) for l in lines]).arrange(DOWN, aligned_edge=LEFT, buff=size * 0.45 * U)
             subline.move_to(at_px(96, sub_y), aligned_edge=UP + LEFT)
-        title_in = [kicker] + ([title_words] if len(title_words) else [])
-        self.play(*[FadeIn(m, shift=DOWN * 0.12) for m in title_in], run_time=MOTION["title_s"], rate_func=SOFT)
+        if "subline" in HIDE:
+            if subline is None:
+                note(f'{FIG["id"]}: this clip has no subline, so "hide subline" changed nothing.')
+            subline = None
+        title_in = ([] if "kicker" in HIDE else [kicker]) + ([title_words] if len(title_words) else [])
+        if title_in:
+            self.play(*[FadeIn(m, shift=DOWN * 0.12) for m in title_in], run_time=MOTION["title_s"], rate_func=SOFT)
         if blocks:
             for left, right, base, px in blocks:
                 r = Rectangle(width=(right - left + 32) * U, height=px * 1.25 * U).set_fill(look.VERM_DARK, opacity=1).set_stroke(width=0)
@@ -429,7 +435,8 @@ class Figure(Scene):
         if source.width / U > 1728:
             source = txt(source_text, 14 * 1728 / (source.width / U), look.DIM)
         source.move_to(at_px(1840, 994), aligned_edge=RIGHT)
-        self.play(FadeIn(source, rate_func=EVEN), run_time=0.8)
+        if "source" not in HIDE:
+            self.play(FadeIn(source, rate_func=EVEN), run_time=0.8)
 
         # ------------------------------------------------------------------ focus: only when the page marks something
         marked_arrows = [(n, s, m) for n, (s, m) in enumerate(built) if s["kind"] in ("arrow", "guide") and s["dash"]]

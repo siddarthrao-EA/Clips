@@ -146,7 +146,8 @@ case ${1:-} in
         mkdir -p "$DEST/$project"
         {
           print "# Clips of \"$project\" to draw again. Take the # off the start of each line you want redrawn, save, then type:  clips redo $project"
-          print "# Only the name before the first | counts. A clip not listed here is left exactly as it is."
+          print "# A clip not listed here is left exactly as it is. To leave parts of a clip's title block out, add after its line:  | hide kicker, subline, source"
+          print "# (kicker = small text top left, subline = text under the headline, source = text bottom right). It applies to that redraw only."
           for n in $names; do print "# $n"; done
         } > "$file"
         open -t "$file" 2>/dev/null
@@ -154,6 +155,8 @@ case ${1:-} in
         exit 0
       fi
       if ! grep -qvE '^[[:space:]]*(#|$)' "$file"; then print "$file has no clip without a # in front. Nothing to do."; exit 1; fi
+    fi
+    if [[ -f $file ]]; then              # the file goes with a single clip too: a line for that clip can carry "hide ..." words
       if ! "${RSYNC[@]}" "$file" "${HOST}:clips-work/$project/redo.txt"; then print "The list could not be sent to the Surface. Try again."; exit 1; fi
     fi
     if ! out=$(remote redo "${(qq)project}" ${clip:+"${(qq)clip}"} 2>&1); then
