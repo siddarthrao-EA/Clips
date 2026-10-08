@@ -298,4 +298,6 @@ Why: the Autonomous-HR run (2026-10-08) found no figures on 11 pages. Pages 04, 
 
 **Decided 2026-10-08 (grids, chosen over one card at a time and over the whole grid at once; motion to be confirmed on a real clip): a grid of cards assembles row by row.** The grid keeps the page's own layout, scaled to the frame. Cards in a row appear one after another about 0.15 s apart, each with the approved part motion (outline, then name, then sub-line); the next row starts when the row above has settled.
 
+**Decided 2026-10-08 (tables, chosen over cell by cell, column by column and all at once; motion to be confirmed on a real clip): a table assembles header first, then row by row.** The outline and the header row appear first, each header cell about 0.1 s after the last; then each row appears with its cells together, a small stagger between rows, from the top down.
+
 Open: what each kind looks like in the house look and how it assembles (each needs a clip watched in Resolve); the simulation; code blocks; state or transition lists; how sizes, wrapping and long text are handled when an HTML box is redrawn.
