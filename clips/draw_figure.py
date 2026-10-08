@@ -2,7 +2,7 @@
 docs/look/sludge_fig72_scene.py). Every word comes from the page; colours come from the page's own colour groups
 (page.json "groups", set by run.py for the whole project). Manim loads this file; the figure comes from the environment
 (set by render.py). The master is drawn on a transparent ground; the solid file gets the dark ground from render.py."""
-import json, os, re, sys, textwrap
+import json, os, re, sys, textwrap, unicodedata
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from manim import (BOLD, DOWN, LEFT, NORMAL, UP, RIGHT, AnimationGroup, Arrow, Circle, Create, DashedLine, DashedVMobject,
@@ -78,13 +78,45 @@ def em():
     return _EM["v"]
 
 
+_DRAWABLE = {}
+
+
+def drawable(ch, font):
+    """True if Manim can draw this one character in this font (an emoji or a symbol the font lacks cannot be drawn: Manim then stops with
+    a "rendered fewer glyphs" error, which costs the whole clip)."""
+    key = (ch, font)
+    if key not in _DRAWABLE:
+        try:
+            Text(ch, font=font, font_size=20, disable_ligatures=True)
+            _DRAWABLE[key] = True
+        except Exception:
+            _DRAWABLE[key] = False
+    return _DRAWABLE[key]
+
+
+def make_text(s, **kw):
+    """Text(s, ...). The text is put in the composed form first (an e and an accent become one letter: the same text). If Manim still cannot
+    draw it, the characters it cannot draw are left out and a Note says which, so one odd character never costs the clip."""
+    s = unicodedata.normalize("NFC", s)
+    try:
+        return Text(s, **kw)
+    except Exception:
+        kept = "".join(c for c in s if c.isspace() or drawable(c, kw.get("font")))
+        gone = sorted({c for c in s if not (c.isspace() or drawable(c, kw.get("font")))})
+        if not gone:
+            raise
+        note(f'{FIG["id"]}: the character{"s" if len(gone) > 1 else ""} {" ".join(chr(34) + c + chr(34) for c in gone)} cannot be drawn and {"were" if len(gone) > 1 else "was"} '
+             f'left out of the text "{s[:50]}".')
+        return Text(kept if kept.strip() else " ", **kw)
+
+
 def txt(s, px, color, font=look.MONO, bold=False):
-    return Text(s, font=font, font_size=px * U / em(), color=color, weight=BOLD if bold else NORMAL, disable_ligatures=True)
+    return make_text(s, font=font, font_size=px * U / em(), color=color, weight=BOLD if bold else NORMAL, disable_ligatures=True)
 
 
 def base_text(s, px, color, font=look.MONO, bold=False):
     """Text with its left edge at x = 0 and its baseline at y = 0 (so words line up and anchors work)."""
-    raw = Text("H" + s, font=font, font_size=px * U / em(), color=color, weight=BOLD if bold else NORMAL, disable_ligatures=True)
+    raw = make_text("H" + s, font=font, font_size=px * U / em(), color=color, weight=BOLD if bold else NORMAL, disable_ligatures=True)
     base = raw[0].get_bottom()[1]
     glyphs = VGroup(*raw[1:])
     return glyphs.shift(np.array([-glyphs.get_left()[0], -base, 0]))

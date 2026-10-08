@@ -21,8 +21,8 @@ The Surface's Wi-Fi chip (Marvell, `mwifiex_pcie`) collapsed to about 11 Mbit/s 
 
 ## Open (nothing decided unless it says so)
 
-1. **Bug:** a text on a card grid broke the drawing of `page05_cards02_02-the-decision-maker` (Autonomous-HR): Manim's ligature error. Not HR specific; any page's text could do it. Not fixed yet.
-2. **SLUDGE:** the reader found 11 SVG figures, one more may exist (the 11th); the simulation (section 8 of the page); charts that are not SVG; pictures; figure titles when a page has no label.
+1. **Fixed 2026-10-09 (section 31):** a character no font can draw (an emoji) no longer stops a clip; it is left out and noted.
+2. **SLUDGE:** all 11 SVG figures are drawn (closed, section 31). Open: the simulation (section 8 of the page; scripted JavaScript with 4 scenarios, 6 stages, timed output lines); charts that are not SVG; pictures; figure titles when a page has no label.
 3. **Colour:** SLUDGE has 8 colour groups, the palette has 6, so two groups share a colour. A design question.
 4. **Edits are not remembered:** a full run, or a redo without the line, draws the parts again. Making them permanent is not decided.
 5. **Not built:** `hide` for the headline or anything inside the diagram; `fill` on card grids; `size` on cards and tables; a "keep my edit" mark.
