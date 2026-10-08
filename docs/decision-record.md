@@ -321,3 +321,18 @@ Checked 2026-10-08, in a scratch environment (not the Surface): the three real A
 
 **Still open:** the architecture diagram built from HTML (listed only), sequence diagrams, state machines, code blocks (a Terraform block comes out as a card with its title and file name), the simulation, non-SVG charts, pictures, the kind-change line in `parts.txt`.
 
+
+## 22. Redoing clips and keeping code (2026-10-08): decided, nothing built
+
+Why: the Autonomous-HR run made 78 clips. Siddarth will want to change several clips of a project at once, or one, without redrawing the rest. Today the only way is a full re-run (about 35 minutes), and a re-run that approves fewer parts would make the Mac collector delete the clips that are not in the run (a gap in section 21, found 2026-10-08).
+
+**Decided 2026-10-08 (chosen over `clips redo <clip>` alone, over keep-one-line on a full re-run, and over per-clip settings now): a redo file per project, for bulk or single redraws.**
+- The file is `~/Movies/Clips/<project>/redo.txt`: one clip name per line, `#` lines ignored, only the name before the first `|` counts (same rule as `parts.txt`).
+- `clips redo <project>` redraws every clip named in the file. `clips redo <project> <clip>` redraws one clip.
+- A partial run draws from the page files the Surface already holds (`~/clips-work/<project>/pageNN.json`), so it does not download or read the pages again. A change in the page's own content needs a full run.
+- A partial run never deletes any clip on the Mac. Clips that are no longer on the page are removed only after a full run (the delete bug is fixed in the same build).
+- Per-clip instructions on a line (hide a card, show all lines of a card, and the like) are not part of the first version. They come later, when the clips have been watched and the needed edits are known.
+
+**Decided 2026-10-08 (chosen over a scene file per clip): no Manim file per clip.** The one drawer `clips/draw_figure.py` draws every clip from the page data, so there is no per-clip code to edit by hand, go stale, or clash with a later change of look. Git holds the latest drawer; its history stays (old versions are not rewritten out of git). The Surface's copy of the code is made to hold only the latest files (the rsync line gets `--delete`).
+
+**Already so, kept:** clips are never put on git; the Surface deletes a clip only after the Mac's copy is proven identical by checksum (section 5).
