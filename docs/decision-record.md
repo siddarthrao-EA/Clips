@@ -231,8 +231,9 @@ The reference is `docs/look/sludge_fig72_scene.py` (a Manim scene, 1920x1080, 25
 
 **Decided 2026-10-08 (chosen over a per-project text file and over a model draft):** every word in a clip comes from the page. The kicker is the project name plus the figure's own label; the source line is the page and section name; the key lists only colour groups the page itself names; there is no callout, and no arrow label, unless the page contains that text. Nothing is invented.
 
+**Decided 2026-10-08 (chosen over one colour for all boxes and over a role rule):** a box's colour comes from the page's own colour groups. Each distinct colour group on the page gets one palette colour, in order of first appearance, and keeps it on every page of the same project. The key lists a group only if the page names it; otherwise the colours stay consistent but unlabelled. The tool never decides what a box is.
+
 **Not yet designed (needed before the drawer can produce this look from any page):**
-- Which colour a box gets (the page's own colour groups mapped to the palette, or a rule by role).
 - What the focus effect dims and what it highlights when the page gives no cue.
 - How the look applies to elements that are not diagrams (tables, cards, stat strips, charts, the simulation).
 - The transparent file (ProRes 4444) keeps the dark ground out; whether the solid file carries the ground and the transparent file only the drawing is not yet decided.
