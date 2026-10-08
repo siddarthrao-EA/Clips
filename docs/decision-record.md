@@ -235,6 +235,8 @@ The reference is `docs/look/sludge_fig72_scene.py` (a Manim scene, 1920x1080, 25
 
 **Decided 2026-10-08 (chosen over a flow trace on every figure and over no focus effect for now):** the focus effect runs only when the page itself marks something: a dashed line, or a box with a distinct highlight colour. It dims everything else and keeps the marked path and the boxes it joins. It shows an arrow label only if the page has one, and never a made-up callout. A figure with no cue gets no focus effect.
 
+**Decided 2026-10-08 (title highlight):** the vermilion highlight block goes on the words the page itself emphasises in the figure's heading (bold, italic or coloured). If it emphasises nothing, the block goes on the last word of the title, as the page writes it (brackets kept). Not chosen: always the last word; no highlight.
+
 **Not yet designed (needed before the drawer can produce this look from any page):**
 - ~~What the focus effect dims and what it highlights when the page gives no cue.~~ Decided 2026-10-08, see below.
 - How the look applies to elements that are not diagrams (tables, cards, stat strips, charts, the simulation).
