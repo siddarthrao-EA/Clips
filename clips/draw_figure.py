@@ -6,7 +6,7 @@ import json, os, re, sys, textwrap, unicodedata
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from manim import (BOLD, DOWN, LEFT, NORMAL, UP, RIGHT, AnimationGroup, Arrow, Circle, Create, DashedLine, DashedVMobject,
-                   Ellipse, FadeIn, GrowArrow, GrowFromEdge, LaggedStart, Line, Mobject, Rectangle, RoundedRectangle, Scene, Succession,
+                   Ellipse, FadeIn, FadeOut, GrowArrow, GrowFromEdge, LaggedStart, Line, Mobject, Rectangle, RoundedRectangle, Scene, Succession,
                    Text, ValueTracker, VGroup, VMobject, config, rate_functions)
 from svgelements import Path as SvgPath
 from clips import edits as edit_words, htmlparts, look
@@ -178,7 +178,7 @@ class Figure(Scene):
 
         # ------------------------------------------------------------------ title block
         label, caption = FIG.get("label", ""), FIG.get("title", "")
-        html_part = FIG.get("kind") in ("cards", "table")
+        html_part = FIG.get("kind") in ("cards", "table", "simulation")
         if html_part:                                           # card grid or table: heading is the title, the section label the kicker, the lead the subline
             title_text, sub_text = caption or label, FIG.get("caption", "")
             code = label.upper()[:44] if caption and label else ""
@@ -440,6 +440,144 @@ class Figure(Scene):
                 rows_in = [AnimationGroup(*[FadeIn(c, rate_func=EVEN) for c in cells], Create(rule)) for _, cells, rule in body]
                 self.play(LaggedStart(*rows_in, lag_ratio=0.3 / 0.6), run_time=0.6 + 0.3 * (len(body) - 1), rate_func=rate_functions.linear)
             built_html = VGroup(frame, *[m for _, cells, rule in row_groups for m in (*cells, rule)])
+
+        # ------------------------------------------------------------------ a scripted simulation (record section 33)
+        if FIG.get("kind") == "simulation":
+            MINT, AMBER, CYAN = look.SLOTS[0]["edge"], look.SLOTS[5]["edge"], look.SLOTS[3]["edge"]
+            TRACK, PANEL = look.NEUTRAL["edge"], "#0a0f0d"
+            DIMEDGE = "#26352f"
+            X0, W = 96, 1728
+            scen, stages = FIG["scenarios"], FIG["stages"]
+            CW = 0.6                                                  # width of one character of the mono font, in em
+
+            def centre(m, x, y):
+                return m.move_to(at_px(x, y))
+
+            # the row of persona buttons (all four stay on screen, the chosen one is lit)
+            ppx, gap, pad = 20, 14, 22
+            pw = [len(sc["button"]) * ppx * CW + 2 * pad for sc in scen]
+            rows, cur, run = [[]], 0, 0
+            for i, w in enumerate(pw):
+                if rows[-1] and run + gap + w > W:
+                    rows.append([]); run = 0
+                run += (gap if rows[-1] else 0) + w
+                rows[-1].append(i)
+            pill_y0, pill_h = 250, 44
+            pills = [None] * len(scen)
+            for r, members in enumerate(rows):
+                x = X0
+                for i in members:
+                    rect = RoundedRectangle(corner_radius=pill_h / 2 * U, width=pw[i] * U, height=pill_h * U).move_to(at_px(x + pw[i] / 2, pill_y0 + r * (pill_h + 12) + pill_h / 2))
+                    rect.set_fill(opacity=0).set_stroke(TRACK, width=stroke(1.5))
+                    label = txt(scen[i]["button"], ppx, look.SUB).move_to(rect.get_center())
+                    pills[i] = (rect, label)
+                    x += pw[i] + gap
+            pills_bottom = pill_y0 + len(rows) * (pill_h + 12) - 12
+            desc_top = pills_bottom + 24
+            tr_top = desc_top + 60 + 26
+            # the six stages
+            colw = W / len(stages)
+            stage_mobs = []
+            for i, st in enumerate(stages):
+                cx = X0 + (i + 0.5) * colw
+                dot = Circle(radius=9 * U).move_to(at_px(cx, tr_top + 10)).set_fill(opacity=0).set_stroke(TRACK, width=stroke(2))
+                name = centre(fit(st["name"].upper(), 17, look.INK, look.DISPLAY, True, colw - 30, "stage name"), cx, tr_top + 44)
+                owner = centre(fit(st["owner"], 14, look.SUB, look.MONO, False, colw - 30, "stage owner"), cx, tr_top + 70)
+                bx0, bx1, by = cx - (colw - 40) / 2, cx + (colw - 40) / 2, tr_top + 98
+                track = Line(at_px(bx0, by), at_px(bx1, by)).set_stroke(DIMEDGE, width=stroke(3))
+                stage_mobs.append({"cx": cx, "dot": dot, "name": name, "owner": owner, "track": track, "bx0": bx0, "bx1": bx1, "by": by})
+            # the output block
+            term_top = tr_top + 140 + 24
+            term_h = 1000 - term_top
+            most = max(len(sc["lines"]) for sc in scen)
+            lpx = 18
+            longest = max(sum(len(t) for _, t in line) for sc in scen for line in sc["lines"])
+            if longest * lpx * CW > W - 48:                           # the longest line must fit the block: the whole block gets a smaller text
+                lpx = max(12, (W - 48) / (longest * CW))
+                note(f'{FIG["id"]}: the output lines are drawn at {lpx:.0f} px so that the longest one fits.')
+            lead = min(lpx * 1.45, (term_h - 36) / most)
+            term_h = min(term_h, most * lead + 36)
+            panel = RoundedRectangle(corner_radius=12 * U, width=W * U, height=term_h * U).move_to(at_px(X0 + W / 2, term_top + term_h / 2))
+            panel.set_fill(PANEL, opacity=1).set_stroke(DIMEDGE, width=stroke(1))
+            statics = VGroup(*[m for p_ in pills for m in p_], panel, *[stage_mobs[i][k] for i in range(len(stages)) for k in ("dot", "name", "owner", "track")])
+            title_in_sim = []
+            self.play(FadeIn(statics, rate_func=EVEN), run_time=1.0)
+
+            def colour_of(cls):
+                return {"comment": look.DIM, "key": CYAN, "val": look.INK, "warn": AMBER}.get(cls, look.INK)
+
+            def run_lines(line):
+                """One output line: its parts side by side, placed by character count (the font is monospaced)."""
+                parts, col = VGroup(), 0
+                for cls, text in line:
+                    if text.strip():
+                        seg = base_text(text.strip() if col == 0 else text.lstrip(), lpx, colour_of(cls))
+                        lead_sp = len(text) - len(text.lstrip()) if col else 0
+                        seg.shift(at_px(X0 + 24 + (col + lead_sp) * lpx * CW, 0))
+                        parts.add(seg)
+                    col += len(text)
+                return parts
+
+            def wrapped(segs, per):
+                words = [(w, b) for text, b in segs for w in text.split()]
+                lines_ = [[]]
+                used = 0
+                for w, b in words:
+                    add = len(w) + (1 if lines_[-1] else 0)
+                    if lines_[-1] and used + add > per:
+                        lines_.append([]); used = 0; add = len(w)
+                    lines_[-1].append((w, b)); used += add
+                return lines_
+
+            for n, sc in enumerate(scen):
+                # 1. the chosen persona lights up, the others dim, and the lit one pulses
+                lights = []
+                for i, (rect, label) in enumerate(pills):
+                    if i == n:
+                        lights += [rect.animate.set_fill("#14201c", opacity=1).set_stroke(MINT, width=stroke(2.5)), label.animate.set_color(look.INK)]
+                    else:
+                        lights += [rect.animate.set_fill(opacity=0).set_stroke(DIMEDGE, width=stroke(1.5)), label.animate.set_color(look.DIM)]
+                self.play(*lights, run_time=0.5, rate_func=EVEN)
+                lit = VGroup(*pills[n])
+                self.play(lit.animate.scale(1.07), run_time=0.2, rate_func=EVEN)
+                self.play(lit.animate.scale(1 / 1.07), run_time=0.2, rate_func=EVEN)
+                # 2. its description
+                per = int(W / (20 * CW))
+                dlines = wrapped([(sc["who"], True), (sc["desc"], False)], per)[:2]
+                desc = VGroup()
+                for r, words in enumerate(dlines):
+                    runs, col = [], 0
+                    for w, b in words:
+                        runs.append((w, b, col)); col += len(w) + 1
+                    for w, b, c0 in runs:
+                        seg = base_text(w, 20, look.INK if b else look.SUB, bold=b)
+                        desc.add(seg.shift(at_px(X0 + c0 * 20 * CW, desc_top + 18 + r * 30)))
+                self.play(FadeIn(desc, rate_func=EVEN), run_time=0.6)
+                # 3. the six stages, one after another, with the page's own times
+                timing_mobs, fills = VGroup(), VGroup()
+                for i, sm in enumerate(stage_mobs):
+                    blocked = sc["blocked_from"] is not None and i >= sc["blocked_from"]
+                    end_colour = look.VERM if blocked else MINT
+                    self.play(sm["dot"].animate.set_fill(AMBER, opacity=1).set_stroke(AMBER), run_time=0.1)
+                    bar = Line(at_px(sm["bx0"], sm["by"]), at_px(sm["bx1"], sm["by"])).set_stroke(end_colour, width=stroke(3))
+                    fills.add(bar)
+                    self.play(Create(bar), run_time=0.9, rate_func=rate_functions.linear)
+                    tm = centre(txt(sc["timings"][i], 15, end_colour), sm["cx"], sm["by"] + 26)
+                    timing_mobs.add(tm)
+                    self.play(sm["dot"].animate.set_fill(end_colour, opacity=1).set_stroke(end_colour), FadeIn(tm), run_time=0.2)
+                # 4. the output, line by line
+                shown_lines = VGroup()
+                for r, line in enumerate(sc["lines"]):
+                    row = run_lines(line).shift(at_px(0, term_top + 18 + lpx + r * lead) - at_px(0, 0))
+                    shown_lines.add(row)
+                    self.play(FadeIn(row, shift=RIGHT * 0.05), run_time=0.3, rate_func=EVEN)
+                    self.wait(0.1)
+                self.wait(1.5)
+                # 5. clear for the next scenario
+                if n < len(scen) - 1:
+                    clear = [FadeOut(shown_lines), FadeOut(desc), FadeOut(timing_mobs), FadeOut(fills)]
+                    clear += [sm["dot"].animate.set_fill(opacity=0).set_stroke(TRACK) for sm in stage_mobs]
+                    self.play(*clear, run_time=0.8, rate_func=EVEN)
 
         steps, i = FIG["steps"], 0
         while i < len(steps):

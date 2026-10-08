@@ -105,8 +105,8 @@ def slug(*texts, words=4, longest=30):
 def file_name(page_number, figure, kind="fig"):
     """page07_fig01_agent-topology; the item number is the figure's own number on its page (figure-08 is fig08).
     Card grids and tables: page07_cards02_..., page09_table01_..._part2."""
-    if figure.get("kind") in ("cards", "table"):
-        kind = figure["kind"]
+    if figure.get("kind") in ("cards", "table", "simulation"):
+        kind = {"simulation": "sim"}.get(figure["kind"], figure["kind"])
         number = int(re.search(r"-(\d+)", figure["id"]).group(1))
         name = slug(figure.get("label"), figure.get("title"))
         part = f"_part{figure['part']}" if figure.get("part") else ""

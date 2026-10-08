@@ -38,7 +38,7 @@ def main(link, out, exe=None):
             browser.close()
     json.dump({"styles": styles, "parts": parts}, open(out, "w", encoding="utf-8"))
     print(len(styles), "drawings,", sum(len(s) for s in styles), "shapes;", len(parts["cards"]), "card grids,",
-          len(parts["tables"]), "tables,", len(parts["diagrams"]), "marked diagrams")
+          len(parts["tables"]), "tables,", len(parts["diagrams"]), "marked diagrams,", len(parts.get("simulations", [])), "simulations")
 
 
 if __name__ == "__main__":

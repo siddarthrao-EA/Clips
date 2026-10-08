@@ -169,6 +169,42 @@ class RedoLines(unittest.TestCase):
         self.assertEqual(edits.size_delta(e, "Risk"), 0)
 
 
+def sim_page():
+    return {"heading": "08 Simulation", "lead": "Scripted and animated.", "buttons": ["Eve · life", "Percy · money"],
+            "stages": [{"name": "Ingest", "owner": "Paisawala"}, {"name": "Detection", "owner": "Vetter"}],
+            "scenarios": [
+                {"desc": "<strong>Eve, 34 \u2014 life.</strong> Partner died &amp; more.", "timings": [180, 0],
+                 "output": [["comment", "# start"], ["key", "driver: ", "val", "life"], ["warn", "# careful"]]},
+                {"desc": "<strong>Percy, 71.</strong> Missed debits.", "timings": [1500, 90],
+                 "output": [["comment", "# state: ungrounded \u2192 failed-grounding"], ["key", "action: ", "val", "\"flag\""]]}]}
+
+
+class Simulation(unittest.TestCase):
+    def test_read_from_the_pages_own_data(self):
+        fig = htmlparts.build_simulation(sim_page(), 1, "SLUDGE", [])
+        self.assertEqual((fig["kind"], fig["id"], fig["title"]), ("simulation", "sim-01", "Simulation"))
+        eve, percy = fig["scenarios"]
+        self.assertEqual((eve["who"], eve["desc"]), ("Eve, 34 \u2014 life.", "Partner died & more."))
+        self.assertEqual(eve["button"], "Eve \u00b7 life")
+        self.assertEqual(eve["timings"], ["180ms", "300ms"])               # the page's rule: 0 counts as 300 ms
+        self.assertEqual(percy["timings"], ["1.5s", "90ms"])
+        self.assertEqual(eve["lines"][1], [("key", "driver: "), ("val", "life")])     # the space after a key stays
+        self.assertIsNone(eve["blocked_from"])
+        self.assertEqual(percy["blocked_from"], 3)                           # a failed grounding check blocks from the 4th stage on
+        self.assertEqual(fig["summary"], "2 scenarios, 2 stages, 2 to 3 output lines each")
+
+    def test_without_the_pages_data_it_is_listed_not_drawn(self):
+        sim = dict(sim_page(), scenarios=None)
+        self.assertIsNone(htmlparts.build_simulation(sim, 1, "P", []))
+        figs, listed = htmlparts.build({"title": "P", "simulations": [sim]}, [])
+        self.assertEqual(figs, [])
+        self.assertEqual(listed[0]["kind"], "simulation")
+
+    def test_name_and_kind_in_the_list(self):
+        fig = htmlparts.build_simulation(sim_page(), 1, "SLUDGE", [])
+        self.assertEqual(pages.file_name(1, fig), "page01_sim01_08-simulation")
+
+
 class Defaults(unittest.TestCase):
     def test_the_defaults_file_is_read(self):
         d, problems = edits.load_defaults()

@@ -7,7 +7,7 @@
   const norm = s => (s || '').replace(/\s+/g, ' ').trim();
   const px = v => parseFloat(v) || 0;
   const shown = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.display !== 'none' && c.visibility !== 'hidden'; };
-  const NOT_PARTS = 'nav, footer, script, style, noscript, button, svg, [data-clip="skip"]';
+  const NOT_PARTS = 'nav, footer, script, style, noscript, button, svg, .sim-box, [data-clip="skip"]';     // .sim-box: a scripted simulation, read below
   const skipped = e => !!e.closest(NOT_PARTS);
   const hasDirectText = n => [...n.childNodes].some(c => c.nodeType === 3 && c.textContent.trim());
   const textOf = n => {
@@ -123,5 +123,20 @@
   const diagrams = [...document.querySelectorAll('[data-clip="diagram"]')].filter(e => shown(e) && !skipped(e))
     .map(e => Object.assign({rect: page(e.getBoundingClientRect()), marked: true}, around(e)))
     .concat(arrowDiagrams.map(({parent, members}) => Object.assign({rect: page(parent.getBoundingClientRect()), marked: false}, around(members[0]))));
-  return {title: document.title, tables, cards, diagrams};
+  // A scripted simulation (decision record section 33): a box with scenario buttons, stages and an output block, whose words and times are
+  // in the page's own script (a global array `scenarios` of {desc, timings, output}). Read from the page itself, nothing is invented.
+  const simulations = [];
+  document.querySelectorAll('.sim-box').forEach(box => {
+    if (!shown(box) || box.closest('[data-clip="skip"]')) return;
+    const sec = box.closest('section');
+    const head = sec ? sec.querySelector('h2, h3') : null;
+    const lead = sec ? sec.querySelector('.section-kicker, p') : null;
+    let data = null;
+    try { if (typeof scenarios !== 'undefined' && Array.isArray(scenarios)) data = scenarios.map(x => ({desc: String(x.desc || ''), timings: x.timings || [], output: x.output || []})); } catch (e) {}
+    simulations.push({heading: head ? textOf(head) : '', lead: lead ? textOf(lead) : '',
+      buttons: [...box.querySelectorAll('.scenario-btn')].map(b => norm(b.textContent)),
+      stages: [...box.querySelectorAll('.sim-stage')].map(st => ({name: norm((st.querySelector('.stage-name') || {}).textContent), owner: norm((st.querySelector('.stage-owner') || {}).textContent)})),
+      scenarios: data});
+  });
+  return {title: document.title, tables, cards, diagrams, simulations};
 }

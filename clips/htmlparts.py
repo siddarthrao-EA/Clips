@@ -286,6 +286,50 @@ def restyle_table(fig, scale=1.0, delta=0, room=ROOM):
     return dict(fig, x=x0, y=y0, w=total, h=height, widths=widths, size=size, head_size=head, rows=laid), notes
 
 
+# ------------------------------------------------------------------ simulation
+
+def _plain(text, keep_end=False):
+    """Text of a snippet of HTML: tags dropped, entities read, spaces tidied (keep_end: a space at the end stays, as in "driver: ")."""
+    import html
+    raw = html.unescape(re.sub(r"<[^>]+>", "", text or ""))
+    return " ".join(raw.split()) + (" " if keep_end and raw.endswith(" ") else "")
+
+
+def _timing(ms):
+    """The page's own rule for the time shown under a stage: 0 counts as 300 ms; under a second in ms, else in s with one decimal."""
+    ms = ms or 300
+    return f"{ms}ms" if ms < 1000 else f"{ms / 1000:.1f}s"
+
+
+def build_simulation(sim, index, page_title, notes):
+    """A figure dict for one scripted simulation (the page's own scenarios, stages and output lines), or None if the page does not have them."""
+    data, stages, buttons = sim.get("scenarios") or [], sim.get("stages") or [], sim.get("buttons") or []
+    scenarios = []
+    for n, item in enumerate(data):
+        if not item.get("output") or len(item.get("timings") or []) < len(stages):
+            continue
+        strong = re.search(r"<strong>(.*?)</strong>", item.get("desc", ""), flags=re.S)
+        who = _plain(strong.group(1)) if strong else ""
+        rest = _plain(re.sub(r"<strong>.*?</strong>", "", item.get("desc", ""), count=1, flags=re.S))
+        lines = []
+        for line in item["output"]:
+            if line and line[0] in ("comment", "warn"):
+                lines.append([(line[0], _plain(line[1] if len(line) > 1 else ""))])
+            else:
+                lines.append([(line[k], _plain(line[k + 1], keep_end=True)) for k in range(0, len(line) - 1, 2)])
+        blocked = 3 if any(l[0][0] == "comment" and "failed-grounding" in l[0][1] for l in lines if l) else None     # the page's rule: from the 4th stage on
+        scenarios.append({"button": buttons[n] if n < len(buttons) else who, "who": who, "desc": rest, "timings": [_timing(t) for t in item["timings"][:len(stages)]],
+                          "lines": [l for l in lines if l], "blocked_from": blocked})
+    if not scenarios or not stages:
+        return None
+    heading = re.sub(r"^\s*\d+\s*[.·:\-—–]?\s*", "", sim.get("heading", "")) or "Simulation"
+    fid = f"sim-{index:02d}"
+    return {"id": fid, "kind": "simulation", "label": sim.get("heading", ""), "title": heading, "caption": sim.get("lead", ""), "emphasis": [],
+            "section": page_title, "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1],
+            "stages": [{"name": st["name"], "owner": st["owner"]} for st in stages], "scenarios": scenarios,
+            "summary": f"{len(scenarios)} scenarios, {len(stages)} stages, {min(len(s['lines']) for s in scenarios)} to {max(len(s['lines']) for s in scenarios)} output lines each"}
+
+
 # ------------------------------------------------------------------ the page
 
 def build(parts, notes):
@@ -298,6 +342,12 @@ def build(parts, notes):
             figures.append(fig)
     for n, table in enumerate(parts.get("tables", []), 1):
         figures.extend(build_table(table, n, page_title, notes))
+    for n, sim in enumerate(parts.get("simulations", []), 1):
+        fig = build_simulation(sim, n, page_title, notes)
+        if fig:
+            figures.append(fig)
+        else:
+            listed.append({"kind": "simulation", "title": sim.get("heading", ""), "summary": "its scenarios could not be read from the page; it will not be drawn"})
     for group in parts.get("diagrams", []):
         listed.append({"kind": "diagram", "title": group.get("heading", ""), "summary": "not built yet; it will not be drawn"})
     return figures, listed
