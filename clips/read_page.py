@@ -108,7 +108,7 @@ def _op(a, which):
 
 
 def _caption(svg):
-    """The lines of text just before the figure, inside the nearest block that has any."""
+    """The last two lines of text just before the figure, inside the nearest block that has any: [(text, node)]."""
     node = svg
     for _ in range(4):
         parent = node.parent
@@ -121,11 +121,23 @@ def _caption(svg):
             text = sibling if isinstance(sibling, NavigableString) else sibling.get_text(" ")
             text = re.sub(r"\s+", " ", str(text)).strip()
             if text:
-                lines.append(text)
+                lines.append((text, None if isinstance(sibling, NavigableString) else sibling))
         if lines:
             return lines[-2:]
         node = parent
     return []
+
+
+def _emphasis(node):
+    """Words the page itself emphasises inside a heading: bold, italic or marked text, or text with its own colour."""
+    if node is None or not hasattr(node, "find_all"):
+        return []
+    words = []
+    for tag in node.find_all(True):
+        style = (tag.get("style") or "").lower().replace(" ", "")
+        if tag.name in ("em", "i", "strong", "b", "mark") or "font-style:italic" in style or "color:" in style:
+            words += [w for w in re.split(r"\s+", tag.get_text(" ").strip()) if w]
+    return words
 
 
 def _items(node, inherited):
@@ -324,7 +336,11 @@ def figure(svg, index, styles=None, problems=None):
             skipped.append(other.name)
     steps = arrows_first(timeline(guides(steps)))
     caption = _caption(svg)
-    return {"id": f"figure-{index:02d}", "label": caption[0] if len(caption) > 1 else "", "title": caption[-1] if caption else "",
+    label = caption[0][0] if len(caption) > 1 else ""
+    heading = caption[0][1] if len(caption) > 1 else (caption[-1][1] if caption else None)    # the line used as the title
+    section = svg.find_previous("h2") or svg.find_previous(["h1", "h3"])      # the section the figure sits under
+    return {"id": f"figure-{index:02d}", "label": label, "title": caption[-1][0] if caption else "",
+            "emphasis": _emphasis(heading), "section": re.sub(r"\s+", " ", section.get_text(" ")).strip() if section else "",
             "viewbox": box, "steps": steps, "not_drawn": sorted(set(skipped))}
 
 

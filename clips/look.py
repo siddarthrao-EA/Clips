@@ -1,0 +1,82 @@
+"""The house look (decision record section 16): palette, colour groups and the few rules that need no drawing.
+Pure Python, so run.py can use it without Manim. Reference: docs/look/sludge_fig72_scene.py."""
+import colorsys, re
+
+BG, INK, SUB, DIM = "#0f1714", "#f1eee6", "#a8bcb0", "#7f948a"
+SOFT_LINE, VERM, VERM_DARK = "#cfd8d1", "#e0482b", "#bc3419"
+DISPLAY, MONO = "Unbounded", "IBM Plex Mono"
+FONT_FILES = [      # free fonts, fetched onto the Surface (name on disk, address)
+    ("Unbounded[wght].ttf", "https://raw.githubusercontent.com/google/fonts/main/ofl/unbounded/Unbounded%5Bwght%5D.ttf"),
+    ("IBMPlexMono-Regular.ttf", "https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexmono/IBMPlexMono-Regular.ttf"),
+    ("IBMPlexMono-Bold.ttf", "https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexmono/IBMPlexMono-Bold.ttf"),
+]
+FONT_FAMILIES = [DISPLAY, MONO]
+
+# One entry per colour group, in the order groups first appear in a project: mint, vermilion, pink, cyan, lavender, amber.
+SLOTS = [
+    {"fill": "#14201c", "edge": "#8fd1a3", "name": INK, "sub": SUB},
+    {"fill": VERM_DARK, "edge": VERM, "name": INK, "sub": "#f7d9d2"},
+    {"fill": "#f3a3ba", "edge": "#f3a3ba", "name": "#1a1210", "sub": "#4a2c34"},
+    {"fill": "#14201c", "edge": "#3bb8d9", "name": INK, "sub": SUB},
+    {"fill": "#14201c", "edge": "#b9a7f0", "name": INK, "sub": SUB},
+    {"fill": "#14201c", "edge": "#e8c870", "name": INK, "sub": SUB},
+]
+NEUTRAL = {"fill": "#1b2b26", "edge": "#3d5a4f", "name": INK, "sub": SUB}
+NEUTRAL_KEY = "neutral"
+
+
+def _rgb(colour):
+    found = re.fullmatch(r"#([0-9a-f]{6})", (colour or "").strip().lower())
+    return tuple(int(found.group(1)[i:i + 2], 16) / 255 for i in (0, 2, 4)) if found else None
+
+
+def is_colourful(colour, floor=0.15):
+    """A colour that carries meaning (not white, grey, black, none)."""
+    rgb = _rgb(colour)
+    return bool(rgb) and colorsys.rgb_to_hsv(*rgb)[1] >= floor
+
+
+def key_of(*colours):
+    """The colour group of a shape: the first colour among those given (outline first, then fill) that is not neutral."""
+    for colour in colours:
+        if is_colourful(colour):
+            return colour.lower()
+    return NEUTRAL_KEY
+
+
+def group_keys(figure):
+    """Colour groups of a figure, in the order its steps come."""
+    for step in figure["steps"]:
+        kind = step["kind"]
+        if kind == "box":
+            yield key_of(step["rect"]["stroke"], step["rect"]["fill"])
+        elif kind == "dot":
+            yield key_of(step["stroke"], step["fill"])
+        elif kind in ("arrow", "path", "polyline", "guide") and not step.get("dash"):
+            yield key_of(step["stroke"])
+        if kind in ("labels", "box", "dot"):
+            for text in step.get("texts", []):
+                yield key_of(text["fill"])
+
+
+def assign_groups(pages):
+    """{colour: slot number} for a whole project, by order of first appearance across its pages (they are given in order).
+    Neutral is not a group. Returns (groups, how many groups there are)."""
+    groups = {}
+    for page in pages:
+        for figure in page["figures"]:
+            for key in group_keys(figure):
+                if key != NEUTRAL_KEY and key not in groups:
+                    groups[key] = len(groups)
+    return groups
+
+
+def style_of(groups, key):
+    if key == NEUTRAL_KEY or key not in groups:
+        return NEUTRAL
+    return SLOTS[groups[key] % len(SLOTS)]
+
+
+def project_title(name):
+    """'the-autonomous-hr' becomes 'THE AUTONOMOUS HR'."""
+    return re.sub(r"[-_]+", " ", name).upper()

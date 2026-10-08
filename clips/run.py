@@ -106,19 +106,40 @@ def fetch_fonts(link, notes):
         notes.append(f"The page's fonts could not be downloaded ({str(problem)[:120]}). Fonts already installed are used.")
 
 
-def missing_fonts(page):
-    """Fonts the clips use (figure titles and the texts inside figures) that this machine does not have."""
-    wanted = {page["theme"].get("heading_font")}
-    for fig in page["figures"]:
-        for step in fig["steps"]:
-            wanted.update(t.get("font") for t in step.get("texts", []))
+def fetch_house_fonts(notes):
+    """The two fonts of the house look (look.FONT_FILES), fetched once into the font folder; the Google Fonts style sheet is the fallback."""
+    from . import look
+    os.makedirs(FONT_DIR, exist_ok=True)
+    new = failed = 0
+    for name, address in look.FONT_FILES:
+        path = os.path.join(FONT_DIR, name)
+        if os.path.exists(path):
+            continue
+        try:
+            data = urllib.request.urlopen(urllib.request.Request(address, headers=BROWSER), timeout=120).read()
+            with open(path + ".part", "wb") as f:
+                f.write(data)
+            os.replace(path + ".part", path)
+            new += 1
+        except Exception:
+            failed += 1
+    if failed:
+        fetch_fonts("https://fonts.googleapis.com/css2?family=Unbounded:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap", notes)
+    elif new:
+        subprocess.run(["fc-cache", "-f"], check=False, timeout=300)
+    missing = missing_fonts(look.FONT_FAMILIES)
+    if missing:
+        notes.append(f'The house fonts {", ".join(missing)} are not installed on the Surface; the clips use stand-in fonts.')
+
+
+def missing_fonts(names):
+    """Of these font families, the ones this machine does not have."""
     try:
         listing = subprocess.run(["fc-list", ":", "family"], capture_output=True, text=True, timeout=60).stdout.lower()
     except Exception:
         return []
     have = {part.strip() for line in listing.splitlines() for part in line.split(",")}
-    generic = {"serif", "sans-serif", "monospace", "system-ui", "cursive", "inherit"}
-    return sorted(f for f in wanted if f and f.lower() not in have and f.lower() not in generic and not f.startswith("-"))
+    return sorted(f for f in names if f and f.lower() not in have)
 
 
 # ---------------------------------------------------------------- the browser
@@ -155,7 +176,7 @@ def work(link, name, *addresses):
     status = load(name)
     status["pid"] = os.getpid()
     save(status)
-    from . import pages as pagelist, read_page, render
+    from . import look, pages as pagelist, read_page, render
     notes = status["notes"]
 
     def step(state, **more):
@@ -165,7 +186,9 @@ def work(link, name, *addresses):
 
     try:
         project = pagelist.numbered([pagelist.normal(a) for a in addresses] or [pagelist.normal(link)])
-        read = []                                               # (page number, place in the list, page.json path, figures on it)
+        step("fetching the fonts")
+        fetch_house_fonts(notes)
+        read = []                                               # (page number, place in the list, page.json path, page)
         for position, (number, address) in enumerate(project, 1):
             label = f"page {number:02d}: " if len(project) > 1 else ""
             step("downloading the page", page=number, position=position)
@@ -180,19 +203,20 @@ def work(link, name, *addresses):
             step("reading the page")
             page = read_page.read(html, browser_styles(address, here, notes))
             notes.extend(label + n for n in page.pop("notes", []))
-            step("fetching the fonts")
-            fetch_fonts(page["theme"]["fonts_link"], notes)
-            for font in missing_fonts(page):
-                notes.append(f'{label}The font "{font}" is not installed here; the clip uses a stand-in for it.')
             for fig in page["figures"]:
                 fig["file"] = pagelist.file_name(number, fig)
                 if fig["not_drawn"]:
                     notes.append(f'{label}{fig["id"]}: not drawn: {", ".join(fig["not_drawn"])}.')
             path = os.path.join(here, f"page{number:02d}.json")
-            json.dump(page, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
             if page["figures"]:
-                read.append((number, position, path, page["figures"]))
-        status["figures"] = [f["file"] for _, _, _, figs in read for f in figs]
+                read.append((number, position, path, page))
+        groups = look.assign_groups([page for _, _, _, page in read])          # one palette colour per colour group, project-wide
+        if len(groups) > len(look.SLOTS):
+            notes.append(f"The project has {len(groups)} colour groups; the palette has {len(look.SLOTS)}, so colours repeat after that.")
+        for number, position, path, page in read:
+            page["groups"], page["project"] = groups, name
+            json.dump(page, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+        status["figures"] = [f["file"] for _, _, _, page in read for f in page["figures"]]
         total = len(status["figures"])
         if not total:
             step("done", result="No figures were found on the page, so there are no clips." if len(project) == 1
@@ -200,7 +224,8 @@ def work(link, name, *addresses):
             return 0
 
         done, code = 0, 0
-        for number, position, path, figs in read:
+        for number, position, path, page in read:
+            figs = page["figures"]
             offset = done
 
             def tell(state, fig, n, _total, line=None, ok=None):
@@ -209,7 +234,7 @@ def work(link, name, *addresses):
                     status["drawn" if ok else "failed_figures"].append(fig)
                 step(state, figure=fig, number=offset + n, total=total, page=number, position=position)
 
-            code = render.main(path, os.path.join(here, "work"), [], ready=os.path.join(here, "ready"), tell=tell)
+            code = render.main(path, os.path.join(here, "work"), [], ready=os.path.join(here, "ready"), tell=tell, notes=notes)
             if code:
                 break
             done += len(figs)

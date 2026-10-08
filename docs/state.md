@@ -2,7 +2,7 @@
 
 ## Look of the clips: CHANGED 2026-10-08 (overrides the earlier design decision)
 
-**Every future clip must look like the animated SLUDGE Fig 7.2 video (the house look, decision record section 16), not like the page it came from.** The earlier decision "a clip looks exactly like the page" (record sections 1 and 14) is superseded. Siddarth will keep changing transitions and effects as he audits more clips, so the look is a first version and not final. Reference: `docs/look/sludge_fig72_scene.py`. Do not build or change the look without asking about the open points in section 16, and watch a real clip in Resolve before treating any motion or effect as settled.
+**Every future clip must look like the animated SLUDGE Fig 7.2 video (the house look, decision record section 16), not like the page it came from.** The earlier decision "a clip looks exactly like the page" (record sections 1 and 14) is superseded. Siddarth will keep changing transitions and effects as he audits more clips, so the look is a first version and not final. Reference: `docs/look/sludge_fig72_scene.py`. **Built 2026-10-08 (record section 17); not yet seen on the real machines.** Watch a real clip in Resolve before treating any motion or effect as settled.
 
 ## Where we are
 
@@ -13,9 +13,9 @@
 
 ## Next task
 
-1. **Siddarth is running the new code on the real machines** (SLUDGE, then The-Autonomous-HR; see the steps in the last handoff: `git pull`, rsync to the Surface, `clips '<link>'`). Those clips are drawn in the OLD look (exactly like the page), because the house look is not built yet.
-2. **Design the house look for the drawer** (decision record section 16, "Not yet designed"): where the key, labels, callout, kicker and source line come from; how a box gets its colour; what the focus effect highlights; how the look reaches tables, cards, charts and the simulation; what the transparent file carries. One question at a time; build only when he says the design is final.
-3. Then, in the agreed order: charts that are not SVG, HTML elements (tables, cards, stat strips), the simulation. Open: figure titles (the reader takes the last line before a figure); pictures embedded as images.
+1. **Send the code to the Surface and run SLUDGE again** (`git pull` on the Mac, the rsync line in CLAUDE.md, then `clips 'https://raosiddharthp.github.io/SLUDGE/'`). Clips are now in the house look. Watch figures 1, 5, 7, 8, 9 in Resolve and write down what to change in transitions and effects. Check `clips status` Notes for font download and text-fit problems.
+2. Siddarth's Autonomous-HR run was drawn in the OLD look (before this build). Run it again when he wants the new look. Re-running replaces files of the same name.
+3. Then, in the agreed order: charts that are not SVG, HTML elements (tables, cards, stat strips), the simulation; each needs the house look designed for it. Open: figure titles when the page has no label; pictures embedded as images; the "distinct highlight colour" focus cue.
 
 ## State of the machines
 

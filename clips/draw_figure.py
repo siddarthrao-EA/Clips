@@ -1,148 +1,371 @@
-"""Draw one figure from page.json as a silent clip that assembles step by step, in the figure's own order.
-Manim loads this file; the figure and the motion settings come from the environment (set by render.py)."""
-import json, os
+"""Draw one figure from page.json as a silent clip in the house look (decision record section 16; reference
+docs/look/sludge_fig72_scene.py). Every word comes from the page; colours come from the page's own colour groups
+(page.json "groups", set by run.py for the whole project). Manim loads this file; the figure comes from the environment
+(set by render.py). The master is drawn on a transparent ground; the solid file gets the dark ground from render.py."""
+import json, os, re, sys, textwrap
 import numpy as np
-from manim import (BOLD, DOWN, NORMAL, UP, Arrow, Create, DashedLine, DashedVMobject, Ellipse, FadeIn, GrowArrow, LaggedStart,
-                   Line, Rectangle, RoundedRectangle, Scene, Text, VGroup, VMobject, config, rate_functions)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from manim import (BOLD, DOWN, LEFT, NORMAL, UP, RIGHT, AnimationGroup, Arrow, Circle, Create, DashedLine, DashedVMobject,
+                   Ellipse, FadeIn, GrowArrow, GrowFromEdge, LaggedStart, Line, Mobject, Rectangle, RoundedRectangle, Scene,
+                   Text, ValueTracker, VGroup, VMobject, config, rate_functions)
 from svgelements import Path as SvgPath
+from clips import look
 
 PAGE = json.load(open(os.environ["CLIPS_PAGE"], encoding="utf-8"))
 FIG = next(f for f in PAGE["figures"] if f["id"] == os.environ["CLIPS_FIGURE"])
-THEME = PAGE["theme"]
+GROUPS = PAGE.get("groups", {})
+PROJECT = look.project_title(PAGE.get("project", ""))
+NOTES_FILE = os.environ.get("CLIPS_NOTES", "")
 MOTION = {"title_s": 1.3, "part_s": 1.18, "lag": 0.35, "arrow_s": 0.9, "hold_s": 3.0}   # approved 2026-10-06
 LINE_CHART_S = 2.0      # a line chart draws itself in this time (chosen 2026-10-08, to be confirmed on a clip)
+FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
-MARGIN_X, TITLE_BAND, MARGIN_BOTTOM = 0.55, 1.45, 0.45
-PX = config.pixel_height / config.frame_height               # screen pixels in one Manim unit
+U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
+MIN_FIT = 0.65                                 # text may shrink to this share of its size before it wraps
+ROOM = {"x0": 96, "y0": 300, "x1": 1824, "y1": 960}      # where the figure goes; the title block is above it
 _EM = {}
+NOTES = []
 
 
-def em_per_size(font):
-    """Width of one em, in Manim units, for font_size 1. Measured once with a fixed-width sample."""
-    if font not in _EM:
+def note(message):
+    if message not in NOTES:
+        NOTES.append(message)
+
+
+def at_px(x, y):
+    return np.array([(x - 960) * U, (540 - y) * U, 0])
+
+
+def stroke(px):
+    return max(px / 1.35, 1.0)
+
+
+def em():
+    if not _EM:
         try:
-            a, b = (Text("0" * n, font="IBM Plex Mono", font_size=48).width for n in (10, 30))
-            _EM[font] = (b - a) / 20 / 0.6 / 48
+            a, b = (Text("0" * n, font=look.MONO, font_size=48).width for n in (10, 30))
+            _EM["v"] = (b - a) / 20 / 0.6 / 48
         except Exception:
-            _EM[font] = 0.0133
-    return _EM[font]
+            _EM["v"] = 0.0133
+    return _EM["v"]
+
+
+def txt(s, px, color, font=look.MONO, bold=False):
+    return Text(s, font=font, font_size=px * U / em(), color=color, weight=BOLD if bold else NORMAL, disable_ligatures=True)
+
+
+def base_text(s, px, color, font=look.MONO, bold=False):
+    """Text with its left edge at x = 0 and its baseline at y = 0 (so words line up and anchors work)."""
+    raw = Text("H" + s, font=font, font_size=px * U / em(), color=color, weight=BOLD if bold else NORMAL, disable_ligatures=True)
+    base = raw[0].get_bottom()[1]
+    glyphs = VGroup(*raw[1:])
+    return glyphs.shift(np.array([-glyphs.get_left()[0], -base, 0]))
+
+
+def style_for(*colours):
+    return look.style_of(GROUPS, look.key_of(*colours))
+
+
+def fit(s, px, color, font, bold, avail, what):
+    """The text, shrunk to fit `avail` screen pixels (down to MIN_FIT), else wrapped onto two lines, else reported."""
+    t = txt(s, px, color, font, bold)
+    width = t.width / U
+    if width <= avail:
+        return t
+    f = avail / width
+    if f >= MIN_FIT:
+        return txt(s, px * f, color, font, bold)
+    words = s.split(" ")
+    if len(words) > 1:
+        cut = min(range(1, len(words)), key=lambda i: abs(len(" ".join(words[:i])) - len(" ".join(words[i:]))))
+        a, b = " ".join(words[:cut]), " ".join(words[cut:])
+        wa, wb = txt(a, px, color, font, bold).width / U, txt(b, px, color, font, bold).width / U
+        f2 = min(1.0, avail / max(wa, wb))
+        if f2 >= MIN_FIT:
+            return VGroup(txt(a, px * f2, color, font, bold), txt(b, px * f2, color, font, bold)).arrange(DOWN, buff=px * 0.3 * U)
+    note(f'{FIG["id"]}: the text "{s[:40]}" does not fit its {what}; drawn at {int(MIN_FIT * 100)}% size.')
+    return txt(s, px * MIN_FIT, color, font, bold)
+
+
+def wrap(s, px, max_w, max_lines):
+    """Lines of mono text of px size that fit max_w; None if they need more than max_lines."""
+    lines = textwrap.wrap(s, max(int(max_w / (0.6 * px)), 8))
+    return lines if len(lines) <= max_lines else None
 
 
 class Figure(Scene):
     def construct(self):
-        if not config.transparent:
-            self.camera.background_color = THEME["background"]
         x0, y0, w, h = FIG["viewbox"]
-        room_w, room_h = config.frame_width - 2 * MARGIN_X, config.frame_height - TITLE_BAND - MARGIN_BOTTOM
-        k = min(room_w / w, room_h / h)                        # Manim units per figure unit
-        centre = np.array([0, (config.frame_height / 2 - TITLE_BAND) - room_h / 2, 0])
+        room_w, room_h = ROOM["x1"] - ROOM["x0"], ROOM["y1"] - ROOM["y0"]
+        k = min(room_w / w, room_h / h)                         # screen pixels per figure unit
+        ox, oy = ROOM["x0"] + (room_w - w * k) / 2 - x0 * k, ROOM["y0"] + (room_h - h * k) / 2 - y0 * k
+
+        def P(x, y):
+            return ox + x * k, oy + y * k
 
         def at(x, y):
-            return centre + np.array([(x - x0 - w / 2) * k, -(y - y0 - h / 2) * k, 0])
-
-        def stroke(width):
-            return max(width * k * PX / 1.35, 1.0)
-
-        def text(t):
-            font = t["font"] or "IBM Plex Mono"
-            size = t["size"] * k / em_per_size(font)
-            raw = Text("H" + t["text"], font=font, font_size=size, color=t["fill"], weight=BOLD if t["bold"] else NORMAL,
-                       disable_ligatures=True)
-            baseline = raw[0].get_bottom()[1]
-            glyphs = VGroup(*raw[1:])
-            if t["spacing"]:
-                for i, glyph in enumerate(glyphs):              # Manim keeps one piece per character, spaces included
-                    glyph.shift(np.array([i * t["spacing"] * k, 0, 0]))
-            target = at(t["x"], t["y"])
-            anchor_x = {"middle": glyphs.get_center()[0], "end": glyphs.get_right()[0]}.get(t["anchor"], glyphs.get_left()[0])
-            glyphs.shift(np.array([target[0] - anchor_x, target[1] - baseline, 0]))
-            return glyphs.set_opacity(t["opacity"])
-
-        def dashes(mob, dash, length):
-            on, off = ([float(v) for v in dash.replace(",", " ").split()] + [3, 3])[:2]
-            return DashedVMobject(mob, num_dashes=max(int(length / (on + off)), 2), dashed_ratio=on / (on + off))
-
-        def styled(shape, r, perimeter):
-            """A closed shape with the fill and the outline the page gives it."""
-            fill = shape.copy().set_stroke(width=0)
-            fill.set_fill(r["fill"], opacity=r["opacity"] * r.get("fill_opacity", 1.0)) if r["fill"] != "none" else fill.set_fill(opacity=0)
-            if r["stroke"] == "none":
-                return fill
-            edge = shape.set_fill(opacity=0).set_stroke(r["stroke"], width=stroke(r["stroke_width"]),
-                                                       opacity=r["opacity"] * r.get("stroke_opacity", 1.0))
-            if r["dash"]:
-                edge = dashes(edge, r["dash"], perimeter)
-            return VGroup(fill, edge)
-
-        def rect(r):
-            make = (lambda **kw: RoundedRectangle(corner_radius=min(r["rx"], r["w"] / 2, r["h"] / 2) * k, **kw)) if r["rx"] else Rectangle
-            shape = make(width=r["w"] * k, height=r["h"] * k).move_to(at(r["x"] + r["w"] / 2, r["y"] + r["h"] / 2))
-            return styled(shape, r, 2 * (r["w"] + r["h"]))
-
-        def dot(d):
-            shape = Ellipse(width=2 * d["rx"] * k, height=2 * d["ry"] * k).move_to(at(d["cx"], d["cy"]))
-            return styled(shape, d, 3.1416 * (d["rx"] + d["ry"]))
-
-        def straight(s):
-            """A line between two points, dashed if the page says so, with its arrow head if it has one."""
-            a, b = at(s["x1"], s["y1"]), at(s["x2"], s["y2"])
-            on, off = ([float(v) for v in s["dash"].replace(",", " ").split()] + [3, 3])[:2] if s["dash"] else (1, 0)
-            line = DashedLine(a, b, dash_length=on * k, dashed_ratio=on / (on + off)) if s["dash"] else Line(a, b)
-            line.set_stroke(s["stroke"], width=stroke(s["stroke_width"]))
-            if s["head"]:
-                tip = 6.5 * s["stroke_width"] * k
-                line.add_tip(tip_length=tip, tip_width=tip * 0.8)
-            return line.set_opacity(s["opacity"])
+            return at_px(*P(x, y))
 
         def parts_in(parts):
             run = MOTION["part_s"] * (1 + MOTION["lag"] * (len(parts) - 1))
             self.play(LaggedStart(*[FadeIn(p, rate_func=EVEN) for p in parts], lag_ratio=MOTION["lag"]),
                       run_time=run, rate_func=rate_functions.linear)
 
-        if FIG["title"]:
-            title = Text(FIG["title"], font=THEME["heading_font"] or "serif", color=THEME["text"], font_size=34)
-            if title.width > room_w:
-                title.scale_to_fit_width(room_w)
-            title.move_to(np.array([0, config.frame_height / 2 - TITLE_BAND / 2, 0]))
-            self.play(FadeIn(title, shift=DOWN * 0.12), run_time=MOTION["title_s"], rate_func=SOFT)
+        def dashes(mob, length_px):
+            return DashedVMobject(mob, num_dashes=max(int(length_px / 12), 2), dashed_ratio=0.5)
+
+        # ------------------------------------------------------------------ title block
+        label, caption = FIG.get("label", ""), FIG.get("title", "")
+        head = label or caption
+        prefix = re.match(r"(?i)^\s*(fig(?:ure)?\.?|table|tbl\.?)\s*([\d.]+)", head)
+        title_text = re.sub(r"(?i)^\s*(fig(?:ure)?\.?|table|tbl\.?)\s*[\d.]+\s*[—–:.\-]*\s*", "", head) if prefix else head
+        code = (("FIG. " if prefix.group(1).lower().startswith("fig") else "TABLE ") + prefix.group(2).rstrip(".")) if prefix else ""
+        kicker = VGroup(txt("/", 18, look.VERM), txt(" · ".join(p for p in (PROJECT, code) if p), 18, look.SUB)).arrange(buff=12 * U)
+        kicker.move_to(at_px(96, 76), aligned_edge=LEFT)
+        words = title_text.upper().split()
+        norm = lambda s: re.sub(r"\W", "", s).lower()
+        wanted = {norm(e) for e in FIG.get("emphasis", [])}
+        marked = [i for i, wd in enumerate(words) if norm(wd) in wanted] or ([len(words) - 1] if words else [])
+        title_words, blocks, subline, rects = VGroup(), [], None, []
+        sub_y = 222
+        if words:
+            room = ROOM["x1"] - ROOM["x0"]
+            layout = None
+            for px, max_lines in ((64, 1), (56, 1), (48, 1), (56, 2), (48, 2), (42, 2), (38, 2)):
+                widths = [base_text(wd, px, look.INK, look.DISPLAY, True).width / U for wd in words]
+                gap, lines, cur, cur_w = px * 0.34, [], [], 0
+                for i, wd_w in enumerate(widths):
+                    if cur and cur_w + gap + wd_w > room:
+                        lines.append(cur)
+                        cur, cur_w = [], 0
+                    cur_w += (gap if cur else 0) + wd_w
+                    cur.append(i)
+                lines.append(cur)
+                if len(lines) <= max_lines:
+                    layout = (px, widths, gap, lines)
+                    break
+            if layout is None:
+                note(f'{FIG["id"]}: the title is too long for the title block; drawn at 30% smaller than the smallest size.')
+                px, widths, gap, lines = 30, [base_text(wd, 30, look.INK, look.DISPLAY, True).width / U for wd in words], 10, [list(range(len(words)))]
+                scale_all = room / max(sum(widths) + gap * (len(words) - 1), 1)
+                px, gap, widths = px * min(1, scale_all), gap * min(1, scale_all), [wd * min(1, scale_all) for wd in widths]
+            else:
+                px, widths, gap, lines = layout
+            line_h = px * 1.25
+            first_base = 168 if len(lines) == 1 else 150
+            for n, line in enumerate(lines):
+                x, base = 96, first_base + n * line_h
+                run = []
+                for i in line:
+                    word = base_text(words[i], px, look.INK, look.DISPLAY, True)
+                    word.shift(at_px(x, base))
+                    title_words.add(word)
+                    if i in marked:
+                        run.append((x, x + widths[i]))
+                    else:
+                        if run:
+                            blocks.append((run[0][0], run[-1][1], base, px))
+                            run = []
+                    x += widths[i] + gap
+                if run:
+                    blocks.append((run[0][0], run[-1][1], base, px))
+            sub_y = first_base + (len(lines) - 1) * line_h + 54
+        if words and caption and label:
+            size = 20
+            lines = wrap(caption, size, 1728, 2) or (wrap(caption, 16, 1728, 3) and wrap(caption, 16, 1728, 3))
+            if not lines:
+                note(f'{FIG["id"]}: the caption is too long for the title block; shown in full at a small size.')
+                size, lines = 14, textwrap.wrap(caption, int(1728 / (0.6 * 14)))
+            else:
+                size = 20 if wrap(caption, 20, 1728, 2) else 16
+            subline = VGroup(*[txt(l, size, look.SUB) for l in lines]).arrange(DOWN, aligned_edge=LEFT, buff=size * 0.45 * U)
+            subline.move_to(at_px(96, sub_y), aligned_edge=UP + LEFT)
+        title_in = [kicker] + ([title_words] if len(title_words) else [])
+        self.play(*[FadeIn(m, shift=DOWN * 0.12) for m in title_in], run_time=MOTION["title_s"], rate_func=SOFT)
+        if blocks:
+            for left, right, base, px in blocks:
+                r = Rectangle(width=(right - left + 32) * U, height=px * 1.25 * U).set_fill(look.VERM_DARK, opacity=1).set_stroke(width=0)
+                r.move_to(at_px((left + right) / 2, base - px * 0.35))
+                rects.append(r)
+            self.play(*[GrowFromEdge(r, LEFT) for r in rects], run_time=0.5, rate_func=EVEN)
+            self.bring_to_front(title_words)
+        if subline is not None:
+            self.play(FadeIn(subline, rate_func=EVEN), run_time=0.8)
+
+        # ------------------------------------------------------------------ the figure
+        built, box_mobs = [], []
+
+        def loose(t):
+            colour = look.style_of(GROUPS, look.key_of(t["fill"]))["edge"] if look.is_colourful(t["fill"]) else look.SUB
+            size = max(12, min(20, t["size"] * k))
+            m = base_text(t["text"], size, colour)
+            shift = {"middle": m.width / 2, "end": m.width}.get(t["anchor"], 0)
+            return m.shift(at_px(*P(t["x"], t["y"])) - np.array([shift, 0, 0]))
+
+        def card(r, texts):
+            style = style_for(r["stroke"], r["fill"])
+            neutral = style is look.NEUTRAL
+            wpx, hpx = r["w"] * k, r["h"] * k
+            cx, cy = P(r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)
+            shape = RoundedRectangle(corner_radius=min(14, wpx / 2, hpx / 2) * U, width=wpx * U, height=hpx * U).move_to(at_px(cx, cy))
+            fill = shape.copy().set_stroke(width=0).set_fill(style["fill"], opacity=1)
+            edge = shape.copy().set_fill(opacity=0).set_stroke(style["edge"], width=stroke(1 if neutral else 2))
+            if r["dash"]:
+                edge = dashes(edge, 2 * (wpx + hpx))
+            frame = VGroup(fill, edge)
+            if not texts:
+                return frame, [frame]
+            avail = wpx - 24
+            name = fit(texts[0]["text"].upper(), 17, style["name"], look.DISPLAY, True, avail, "box")
+            subs = [fit(t["text"], 14, style["sub"], look.MONO, False, avail, "box") for t in texts[1:]]
+            sub_group = VGroup(*subs) if subs else None
+            if len(texts) >= 3:
+                sub_group.arrange(DOWN, aligned_edge=LEFT, buff=10 * U)
+                block = VGroup(name, sub_group).arrange(DOWN, aligned_edge=LEFT, buff=12 * U)
+            else:
+                block = VGroup(name, *subs).arrange(DOWN, buff=8 * U)
+            if block.height / U > hpx - 16:
+                f = (hpx - 16) / (block.height / U)
+                if f < MIN_FIT:
+                    note(f'{FIG["id"]}: the texts of the box "{texts[0]["text"][:30]}" do not fit its height; drawn at {int(MIN_FIT * 100)}% size.')
+                    f = MIN_FIT
+                block.scale(f)
+            if len(texts) >= 3:
+                block.move_to(at_px(cx - wpx / 2 + 20, cy), aligned_edge=LEFT)
+            else:
+                block.move_to(at_px(cx, cy))
+            return frame, [frame, name] + ([sub_group] if sub_group is not None else [])
+
+        def line_style(s):
+            if s["dash"]:
+                return look.VERM
+            return look.SOFT_LINE if not look.is_colourful(s["stroke"]) else style_for(s["stroke"])["edge"]
+
+        def straight(s):
+            a, b = at(s["x1"], s["y1"]), at(s["x2"], s["y2"])
+            colour = line_style(s)
+            if s["dash"] or not s["head"]:
+                line = DashedLine(a, b, dash_length=6 * U, dashed_ratio=0.5) if s["dash"] else Line(a, b)
+                line.set_stroke(colour, width=stroke(2))
+                if s["head"]:
+                    line.add_tip(tip_length=12 * U, tip_width=10 * U)
+                return line, Create
+            arrow = Arrow(a, b, buff=0, color=colour, stroke_width=stroke(2), tip_length=12 * U,
+                          max_tip_length_to_length_ratio=1, max_stroke_width_to_length_ratio=1000)
+            return arrow, GrowArrow
+
+        def tail_dot(s):
+            x, y = P(s["x1"], s["y1"])
+            return Circle(radius=5 * U).move_to(at_px(x, y)).set_fill(line_style(s), opacity=1).set_stroke(width=0)
 
         steps, i = FIG["steps"], 0
         while i < len(steps):
             s, i = steps[i], i + 1
-            if s["kind"] == "box":
-                parts_in([rect(s["rect"])] + [text(t) for t in s["texts"]])
-            elif s["kind"] == "labels":
-                parts_in([text(t) for t in s["texts"]])
-            elif s["kind"] == "dot":
-                parts_in([dot(s)] + [text(t) for t in s["texts"]])
-            elif s["kind"] == "guide":                      # a marker on a chart fades in together with the labels after it
-                parts = [straight(s)]
+            kind = s["kind"]
+            if kind == "box":
+                frame, parts = card(s["rect"], s["texts"])
+                parts_in(parts)
+                built.append((s, VGroup(*parts)))
+                box_mobs.append((s["rect"], VGroup(*parts)))
+            elif kind == "labels":
+                mobs = [loose(t) for t in s["texts"]]
+                parts_in(mobs)
+                built.append((s, VGroup(*mobs)))
+            elif kind == "dot":
+                style = style_for(s["stroke"], s["fill"])
+                colour = style["edge"] if style is not look.NEUTRAL else look.SOFT_LINE
+                shape = Ellipse(width=2 * s["rx"] * k * U, height=2 * s["ry"] * k * U).move_to(at(s["cx"], s["cy"]))
+                fill = shape.copy().set_stroke(width=0).set_fill(colour, opacity=1 if s["fill"] != "none" else 0)
+                edge = shape.copy().set_fill(opacity=0).set_stroke(colour, width=stroke(2) if s["stroke"] != "none" else 0)
+                if s["dash"] and s["stroke"] != "none":
+                    edge = dashes(edge, 3.1416 * (s["rx"] + s["ry"]) * k)
+                mobs = [VGroup(fill, edge)] + [loose(t) for t in s["texts"]]
+                parts_in(mobs)
+                built.append((s, VGroup(*mobs)))
+            elif kind == "guide":                      # a marker on a chart fades in together with the labels after it
+                line, _ = straight(s)
+                if not s["dash"]:
+                    line.set_stroke(look.VERM, width=stroke(2))
+                parts = [line]
                 while i < len(steps) and steps[i]["kind"] == "labels":
-                    parts += [text(t) for t in steps[i]["texts"]]
+                    parts += [loose(t) for t in steps[i]["texts"]]
                     i += 1
                 parts_in(parts)
-            elif s["kind"] == "polyline":
+                built.append((s, VGroup(*parts)))
+            elif kind == "polyline":
+                colour = style_for(s["stroke"])["edge"] if look.is_colourful(s["stroke"]) else look.SLOTS[0]["edge"]
                 line = VMobject().set_points_as_corners([at(x, y) for x, y in s["points"]])
-                line.set_stroke(s["stroke"] if s["stroke"] != "none" else THEME["text"], width=stroke(s["stroke_width"]))
+                line.set_stroke(colour, width=stroke(3))
                 if s["dash"]:
-                    length = sum(((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5 for (x1, y1), (x2, y2) in zip(s["points"], s["points"][1:]))
-                    line = dashes(line, s["dash"], length)
-                self.play(Create(line.set_opacity(s["opacity"])), run_time=LINE_CHART_S, rate_func=EVEN)
-            elif s["kind"] == "arrow":
-                a, b = at(s["x1"], s["y1"]), at(s["x2"], s["y2"])
-                width, tip = stroke(s["stroke_width"]), 6.5 * s["stroke_width"] * k
-                if s["dash"] or not s["head"]:
-                    self.play(Create(straight(s)), run_time=MOTION["arrow_s"], rate_func=EVEN)
-                else:
-                    arrow = Arrow(a, b, buff=0, color=s["stroke"], stroke_width=width, tip_length=tip,
-                                  max_tip_length_to_length_ratio=1, max_stroke_width_to_length_ratio=1000)
-                    self.play(GrowArrow(arrow.set_opacity(s["opacity"])), run_time=MOTION["arrow_s"], rate_func=EVEN)
-            elif s["kind"] == "path":
+                    length = sum(((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5 for (x1, y1), (x2, y2) in zip(s["points"], s["points"][1:])) * k
+                    line = dashes(line, length)
+                self.play(Create(line), run_time=LINE_CHART_S, rate_func=EVEN)
+                built.append((s, line))
+            elif kind == "arrow":
+                line, grow = straight(s)
+                anims, made = [grow(line)], [line]
+                if s["head"]:
+                    d = tail_dot(s)
+                    anims.append(FadeIn(d, scale=0.2))
+                    made.append(d)
+                self.play(AnimationGroup(*anims), run_time=MOTION["arrow_s"], rate_func=EVEN)
+                built.append((s, VGroup(*made)))
+            elif kind == "path":
                 path = SvgPath(s["d"])
-                points = [path.point(i / 40) for i in range(41)]
+                points = [path.point(j / 40) for j in range(41)]
                 curve = VMobject().set_points_smoothly([at(p.x, p.y) for p in points])
-                curve.set_stroke(s["stroke"] if s["stroke"] != "none" else THEME["text"], width=stroke(s["stroke_width"]))
+                colour = look.VERM if s["dash"] else (style_for(s["stroke"])["edge"] if look.is_colourful(s["stroke"]) else look.SOFT_LINE)
+                curve.set_stroke(colour, width=stroke(2))
                 if s["dash"]:
-                    curve = dashes(curve, s["dash"], path.length())
-                self.play(Create(curve.set_opacity(s["opacity"])), run_time=MOTION["arrow_s"], rate_func=EVEN)
+                    curve = dashes(curve, path.length() * k)
+                self.play(Create(curve), run_time=MOTION["arrow_s"], rate_func=EVEN)
+                built.append((s, curve))
+
+        # ------------------------------------------------------------------ source line
+        source_text = "SOURCE · " + PROJECT + (" · " + FIG["section"].upper() if FIG.get("section") else "")
+        source = txt(source_text, 14, look.DIM)
+        if source.width / U > 1728:
+            source = txt(source_text, 14 * 1728 / (source.width / U), look.DIM)
+        source.move_to(at_px(1840, 994), aligned_edge=RIGHT)
+        self.play(FadeIn(source, rate_func=EVEN), run_time=0.8)
+
+        # ------------------------------------------------------------------ focus: only when the page marks something
+        marked_arrows = [(n, s, m) for n, (s, m) in enumerate(built) if s["kind"] in ("arrow", "guide") and s["dash"]]
+        if marked_arrows:
+            keep = []
+            for n, s, m in marked_arrows:
+                keep.append(m)
+                if n + 1 < len(built) and built[n + 1][0]["kind"] == "labels":     # a label riding on the arrow
+                    keep.append(built[n + 1][1])
+                for r, mob in box_mobs:
+                    for px_, py_ in ((s["x1"], s["y1"]), (s["x2"], s["y2"])):
+                        dx = max(r["x"] - px_, 0, px_ - (r["x"] + r["w"]))
+                        dy = max(r["y"] - py_, 0, py_ - (r["y"] + r["h"]))
+                        if (dx * dx + dy * dy) ** 0.5 <= 12:
+                            keep.append(mob)
+            kept = {id(m) for g in keep for m in g.get_family()}
+            everything = [kicker, title_words, source, *rects] + ([subline] if subline is not None else []) + [m for _, m in built]
+            base = []
+            for g in everything:
+                for m in g.get_family():
+                    if id(m) not in kept and m.has_points():
+                        base.append((m, m.get_fill_opacity(), m.get_stroke_opacity()))
+            amount = ValueTracker(0)
+
+            def apply(_):
+                f = 1 - FOCUS["dim"] * amount.get_value()
+                for m, fo, so in base:
+                    m.set_fill(opacity=fo * f)
+                    m.set_stroke(opacity=so * f)
+
+            driver = Mobject()
+            driver.add_updater(apply)
+            self.add(driver)
+            self.wait(FOCUS["wait_s"])
+            self.play(amount.animate.set_value(1), run_time=FOCUS["dim_s"], rate_func=EVEN)
+            self.wait(FOCUS["hold_s"])
+            self.play(amount.animate.set_value(0), run_time=FOCUS["lift_s"], rate_func=EVEN)
         self.wait(MOTION["hold_s"])
+        if NOTES_FILE and NOTES:
+            with open(NOTES_FILE, "a", encoding="utf-8") as f:
+                f.write("\n".join(NOTES) + "\n")

@@ -62,7 +62,7 @@ Ask before deleting or replacing anything in `~/Movies/Clips/` other than throug
 - Python on the Surface is 3.12 with Manim 0.21.0. Do not add a package without asking.
 - `bin/clips` is zsh. Write `"${HOST}:path"`, never `"$HOST:path"`: zsh reads `:c` and similar as a modifier
   and silently changes the text. A syntax check does not catch this; only a real run does.
-- The look of a clip is the house look (decision record section 16, reference `docs/look/sludge_fig72_scene.py`), which overrides the old rule of looking like the page. It is a first version: Siddarth will change transitions and effects. The drawer in `clips/draw_figure.py` still draws the old look until the house look is designed and built.
+- The look of a clip is the house look (decision record section 16, reference `docs/look/sludge_fig72_scene.py`), which overrides the old rule of looking like the page. It is a first version: Siddarth will change transitions and effects. The drawer in `clips/draw_figure.py` draws it (built 2026-10-08, record section 17).
 - Motion values are the constants at the top of `clips/draw_figure.py`. They are approved. Do not change them
   without a new approval on a real clip.
 - The model (Gemma) never writes Manim code. It only fills tested templates.

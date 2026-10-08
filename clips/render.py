@@ -6,6 +6,8 @@ When run.py drives it, a hand-over folder is used as well: a finished clip is mo
 checksums written last, and the next figure starts only when the Mac has collected it and the folder is empty."""
 import glob, hashlib, json, os, resource, shutil, subprocess, sys, threading, time
 
+from . import look
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 COOL_START_C = 60        # the next clip may start only when the machine is cooler than this
 COOL_WAIT_S = 600        # give up and stop the run if it has not cooled after this long
@@ -59,8 +61,8 @@ def wait_collected(ready, pause=5):
         time.sleep(pause)
 
 
-def manim(page, figure, work, name, extra, limit=900):
-    env = dict(os.environ, CLIPS_PAGE=os.path.abspath(page), CLIPS_FIGURE=figure)
+def manim(page, figure, work, name, extra, limit=900, notes_file=""):
+    env = dict(os.environ, CLIPS_PAGE=os.path.abspath(page), CLIPS_FIGURE=figure, CLIPS_NOTES=notes_file)
     cmd = [sys.executable, "-W", "ignore", "-m", "manim", "render", "--resolution", "1920,1080", "--fps", "25",
            "--media_dir", work, "--disable_caching", "-v", "ERROR", "--progress_bar", "none", "-o", name, *extra,
            os.path.join(HERE, "draw_figure.py"), "Figure"]
@@ -71,11 +73,11 @@ def manim(page, figure, work, name, extra, limit=900):
     return found[0]
 
 
-def main(page, out, wanted, ready=None, tell=None):
+def main(page, out, wanted, ready=None, tell=None, notes=None):
     """ready: the hand-over folder (None = leave the clips in out, as before). tell: called with every change of state."""
     tell = tell or (lambda *a, **k: None)
     data = json.load(open(page, encoding="utf-8"))
-    figures, theme = [f["id"] for f in data["figures"]], data["theme"]
+    figures = [f["id"] for f in data["figures"]]
     names = {f["id"]: f.get("file", f["id"]) for f in data["figures"]}      # the name of a clip's files (page07_fig01_...)
     os.makedirs(out, exist_ok=True)
     todo = [f for f in figures if not wanted or f in wanted]
@@ -97,8 +99,12 @@ def main(page, out, wanted, ready=None, tell=None):
         threading.Thread(target=lambda: [peak.__setitem__(0, max(peak[0], hottest())) for _ in iter(lambda: stop.wait(1), True)],
                          daemon=True).start()
         try:
-            master = manim(page, fig, work, fig, ["--transparent", "--format", "mov"])     # drawn once, lossless
-            colour = "0x" + theme["background"].lstrip("#")
+            notes_file = os.path.join(out, f"_notes_{fig}.txt")
+            master = manim(page, fig, work, fig, ["--transparent", "--format", "mov"], notes_file=notes_file)     # drawn once, lossless
+            if notes is not None and os.path.exists(notes_file):
+                notes.extend(n for n in open(notes_file, encoding="utf-8").read().splitlines() if n and n not in notes)
+                os.remove(notes_file)
+            colour = "0x" + look.BG.lstrip("#")           # the solid file gets the house ground; the clear file has none
             subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", CONVERT_THREADS, "-filter_complex_threads", "1", "-f", "lavfi", "-i", f"color=c={colour}:s=1920x1080:r=25", "-i", master,
                             "-filter_complex", "[0][1]overlay=shortest=1,format=yuv420p", "-c:v", "libx264", "-crf", "16",
                             "-preset", "medium", "-threads", CONVERT_THREADS, "-an", os.path.join(out, shown + "_solid.mp4")], check=True, timeout=900)
