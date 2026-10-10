@@ -336,9 +336,9 @@ COUNT = re.compile(r"^(\D*)(\d[\d,]*(?:\.\d+)?)(\D*)$")
 
 
 def build_intro(intro, page_title, notes):
-    """A figure dict for the project intro (the page's title, byline and first strip of big numbers), or None."""
+    """A figure dict for the project intro (the page's title and first strip of big numbers), or None (a page needs at least two numbers)."""
     name, expansion = intro.get("name", ""), intro.get("expansion", "")
-    if not intro.get("title") or not name:
+    if not intro.get("title") or not name or len(intro.get("stats", [])) < 2:
         return None
     stats = []
     for st in intro.get("stats", []):
@@ -350,9 +350,8 @@ def build_intro(intro, page_title, notes):
                      "decimals": len(digits.split(".")[1]) if "." in digits else 0, "commas": "," in digits}
         stats.append({"value": st["value"], "label": st["label"], "color": look.parse_colour(st.get("color", ""))[0], "count": count})
     return {"id": "intro-01", "kind": "intro", "label": "", "title": intro["title"], "caption": "", "emphasis": [], "section": page_title,
-            "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "name": name, "expansion": expansion,
-            "byline": intro.get("byline", []), "stats": stats,
-            "summary": f'title "{name}"' + (f", {len(intro.get('byline', []))} byline items" if intro.get("byline") else "") + (f", {len(stats)} numbers" if stats else "")}
+            "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "name": name, "expansion": expansion, "stats": stats,
+            "summary": f'title "{name}", {len(stats)} numbers'}
 
 
 # ------------------------------------------------------------------ the page

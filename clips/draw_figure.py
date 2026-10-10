@@ -23,8 +23,8 @@ MOTION = {"title_s": 1.3, "part_s": 1.18, "lag": 0.35, "arrow_s": 0.9, "hold_s":
 LINE_CHART_S = 2.0      # a line chart draws itself in this time (chosen 2026-10-08, to be confirmed on a clip)
 SIM = {"intro_s": 1.0, "light_s": 0.5, "pulse_s": 0.2, "pulse": 1.07, "desc_s": 0.6, "dot_s": 0.1, "bar_s": 0.9, "done_s": 0.2,
        "line_s": 0.3, "line_gap_s": 0.1, "hold_s": 1.5, "clear_s": 0.8}      # the simulation clip as Siddarth approved it on 2026-10-09 ("make the design match that exactly")
-INTRO = {"title_s": 1.3, "grow_s": 0.5, "expansion_s": 0.8, "meta_s": 0.5, "meta_lag": 1.0, "hold_s": 1.2, "move_s": 1.0, "scale": 0.75, "top_to": 90,
-         "panel_s": 0.6, "stat_s": 1.0, "stat_stagger_s": 0.4}      # the project intro clip: first version, to be confirmed on a real clip (record section 36)
+INTRO = {"title_s": 1.3, "grow_s": 0.5, "expansion_s": 0.8, "hold_s": 1.2, "move_s": 1.0, "scale": 0.75, "top_to": 90,
+         "panel_s": 0.6, "stat_s": 1.0, "stat_stagger_s": 0.4}      # the project intro clip as Siddarth approved it on 2026-10-10, without the byline (record section 36)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
@@ -161,8 +161,8 @@ def wrap(s, px, max_w, max_lines):
 
 class Figure(Scene):
     def intro_scene(self):
-        """The project intro (record section 36): the title, its byline, then the title moves up and the strip of big numbers builds below."""
-        name, expansion, byline, stats = FIG["name"].upper(), FIG["expansion"].upper(), FIG["byline"], FIG["stats"]
+        """The project intro (record section 36): the title, then it moves up and the strip of big numbers builds below."""
+        name, expansion, stats = FIG["name"].upper(), FIG["expansion"].upper(), FIG["stats"]
         W_ = 1728
         top0 = 250
         # the name in the orange block (decision 1a: the name is highlighted, the expansion stays white)
@@ -190,21 +190,7 @@ class Figure(Scene):
                 last_base = base_n + 78 + n * epx * 1.3
                 exp_mobs.add(base_text(ln, epx, look.INK, look.DISPLAY, True).shift(at_px(96, last_base)))
             hero.add(exp_mobs)
-        # the byline: label small above, value below, side by side
-        meta = []
-        mx = 96
-        meta_base = last_base + 78
-        for item in byline:
-            parts = VGroup()
-            if item["label"]:
-                parts.add(base_text(item["label"].upper(), 15, look.DIM).shift(at_px(mx, meta_base)))
-            val = base_text(item["value"], 24, look.INK).shift(at_px(mx, meta_base + 32))
-            parts.add(val)
-            meta.append(parts)
-            mx += max(parts.width / U, 120) + 64
-        hero_bottom = meta_base + 40
-        if meta:
-            hero.add(*meta)
+        hero_bottom = last_base + 12
         # the strip of numbers (positions are final: they are drawn after the hero has moved up)
         scale, top_to = INTRO["scale"], INTRO["top_to"]
         dy = top0 - top_to
@@ -257,12 +243,9 @@ class Figure(Scene):
         self.play(FadeIn(name_txt, shift=DOWN * 0.12), run_time=INTRO["title_s"], rate_func=SOFT)
         self.play(GrowFromEdge(block, LEFT), run_time=INTRO["grow_s"], rate_func=EVEN)
         self.bring_to_front(name_txt)
-        # 2. the expansion, 3. the byline, one item after another
+        # 2. the expansion
         if len(exp_mobs):
             self.play(FadeIn(exp_mobs, rate_func=EVEN), run_time=INTRO["expansion_s"])
-        if meta:
-            self.play(LaggedStart(*[FadeIn(m, shift=UP * 0.1) for m in meta], lag_ratio=INTRO["meta_lag"]),
-                      run_time=INTRO["meta_s"] * len(meta), rate_func=rate_functions.linear)
         self.wait(INTRO["hold_s"])
         # 4. the title moves up
         self.play(hero.animate.scale(scale, about_point=at_px(96, top0)).shift(UP * dy * U), run_time=INTRO["move_s"], rate_func=EVEN)

@@ -67,7 +67,7 @@
     return {heading: head ? textOf(head) : '', emphasis: emphasisOf(head), label, lead};
   };
 
-  // The project intro (decision record section 36): the page's own title (name and expansion), its byline items and its first strip of
+  // The project intro (decision record section 36): the page's own title (name and expansion) and its first strip of
   // big numbers, read from the first visible h1 and the header around it. Nothing is invented.
   let intro = null, heroStatParent = null;
   const h1 = [...document.querySelectorAll('h1')].find(h => shown(h) && !skipped(h));
@@ -96,11 +96,8 @@
         return {value: parts[i][0].text, label: parts[i][1].text, color: getComputedStyle(v || c).color}; });
       heroStatParent = par;
     });
-    // the byline: the items of an element whose class says byline, meta or credit
-    const by = [...root.querySelectorAll('*')].find(e => shown(e) && /byline|meta|credit|author/i.test(e.className || '') && e.children.length >= 1 && !e.contains(h1));
-    const byline = by ? [...by.children].filter(shown).map(c => textOf(c)).filter(Boolean).map(t => { const i = t.indexOf(':'); return i > 0 && i < 24 ? {label: norm(t.slice(0, i)), value: norm(t.slice(i + 1))} : {label: '', value: t}; }) : [];
-    if (whole.length >= 3 && (stats.length >= 2 || byline.length >= 1)) {
-      intro = {title: whole, name, expansion, byline, stats};
+    if (whole.length >= 3 && stats.length >= 2) {
+      intro = {title: whole, name, expansion, stats};
     } else { heroStatParent = null; }
   }
 

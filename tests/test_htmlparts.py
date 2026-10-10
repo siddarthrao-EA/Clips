@@ -208,7 +208,6 @@ class Simulation(unittest.TestCase):
 class Intro(unittest.TestCase):
     def hero(self):
         return {"title": "SLUDGE \u2014 System for Locating Unseen Disclosures", "name": "SLUDGE", "expansion": "System for Locating Unseen Disclosures",
-                "byline": [{"label": "Client", "value": "Old Street Mutual"}],
                 "stats": [{"value": "2%", "label": "Interactions", "color": "rgb(176, 112, 16)"}, {"value": "340,000", "label": "Members", "color": "rgb(10, 107, 82)"},
                           {"value": "\u00a33.1k\u20138.2k", "label": "Running cost", "color": "rgb(176, 56, 32)"}]}
 
@@ -220,10 +219,13 @@ class Intro(unittest.TestCase):
         self.assertIsNone(fig["stats"][2]["count"])                          # a range does not count up, it appears
         self.assertEqual(fig["stats"][0]["color"], "#b07010")
         self.assertEqual(pages.file_name(1, fig), "page01_intro01_sludge")
-        self.assertEqual(fig["summary"], 'title "SLUDGE", 1 byline items, 3 numbers')
+        self.assertEqual(fig["summary"], 'title "SLUDGE", 3 numbers')
 
     def test_no_name_no_intro(self):
         self.assertIsNone(htmlparts.build_intro(dict(self.hero(), name=""), "P", []))
+
+    def test_fewer_than_two_numbers_no_intro(self):
+        self.assertIsNone(htmlparts.build_intro(dict(self.hero(), stats=self.hero()["stats"][:1]), "P", []))
 
     def test_colour_groups_of_the_numbers(self):
         fig = htmlparts.build_intro(self.hero(), "SLUDGE", [])
