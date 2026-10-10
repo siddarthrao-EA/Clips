@@ -434,6 +434,53 @@ def link_story_people(figures, notes):
     return [f for f in figures if not f.get("skip")]
 
 
+ADR_REF = re.compile(r"\s*[\u00b7|,;]?\s*ADR-\d+(?:\s*,\s*\d+)*", re.I)
+
+
+def pipeline_boxes(group):
+    """[{num, name, owner}] when every card of the group is a numbered step (a number, a name, then who owns it), else None. References to decision
+    records (ADR-01, 07) are not shown (record section 47)."""
+    out = []
+    for c in group["cards"]:
+        b = [x["text"] for x in c["blocks"]]
+        if len(b) < 2 or not re.match(r"^\d{1,2}$", b[0].strip()):
+            return None
+        owner = ADR_REF.sub("", b[2]).strip(" \u00b7|,;") if len(b) > 2 else ""
+        out.append({"num": b[0].strip(), "name": b[1].strip(), "owner": owner})
+    return out if len(out) >= 3 else None
+
+
+def build_pipeline(group, boxes, index, page_title):
+    heading = group.get("heading", "")
+    title = re.sub(r"^\s*\d+\s*[.\u00b7:\-\u2014\u2013]?\s*", "", heading).strip() or heading
+    return {"id": f"pipeline-{index:02d}", "kind": "pipeline", "label": heading, "title": title, "caption": "", "emphasis": [], "section": page_title,
+            "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "boxes": boxes, "summary": f"{len(boxes)} steps: " + ", ".join(b["name"] for b in boxes)}
+
+
+ROOM_FREE_BOTTOM = 790       # a section clip of figures keeps the bottom of the frame free for text laid in later (record section 47)
+
+
+def link_chains(html_figures, drawings):
+    """A section that opens with a numbered pipeline and then has drawings becomes one clip: the pipeline, then each drawing in the page's order; it
+    starts from the story map of the stories clip before it, if there is one. The bottom of the frame is left free. The pipeline's own clip and the
+    drawings' own clips are not made twice: the pipeline is replaced, the drawings are still made (record section 47)."""
+    out = list(html_figures)
+    for pf in [f for f in html_figures if f.get("kind") == "pipeline"]:
+        mine = [d for d in drawings if d.get("section") == pf["label"]]
+        if not mine:
+            continue
+        num = lambda t: int(re.match(r"\s*(\d+)", t).group(1)) if re.match(r"\s*(\d+)", t or "") else None
+        before = [f for f in html_figures if f.get("kind") == "stories" and f.get("stages") and num(f["label"]) is not None and num(pf["label"]) is not None and num(f["label"]) < num(pf["label"])]
+        start = max(before, key=lambda f: num(f["label"]))["id"] if before else None
+        n = num(pf["label"]) or int(re.search(r"-(\d+)", pf["id"]).group(1))
+        seq = {"id": f"chain-{n:02d}", "kind": "sequence", "label": pf["label"], "title": pf["title"], "caption": "", "emphasis": [], "section": pf["section"],
+               "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "stages": [pf] + [dict(d) for d in mine], "start_from": start, "room_bottom": ROOM_FREE_BOTTOM,
+               "summary": f'{pf["summary"]}, then ' + ", then ".join(d.get("label") or d["id"] for d in mine) + (f", starting from the story map ({start})" if start else "")}
+        out = [f for f in out if f is not pf]
+        out.append(seq)
+    return out
+
+
 def link_profile_colours(figures, drawings):
     """Each person gets the colour group of the box with their name in a drawing of the page (SLUDGE: the relationship map, Fig 2.1), if there is one;
     otherwise the colour of their role tag stays."""
@@ -618,6 +665,10 @@ def build(parts, notes):
     profile_n = 0
     story_n = 0
     for n, group in enumerate(parts.get("cards", []), 1):
+        boxes = pipeline_boxes(group)
+        if boxes:
+            figures.append(build_pipeline(group, boxes, n, page_title))
+            continue
         stories = story_cards(group)
         if stories:
             story_n += 1

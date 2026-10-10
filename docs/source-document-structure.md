@@ -64,6 +64,12 @@
 
 - A real `table` with a header row, or a repeated card block (same tag and class, two or more). Keep the first text of each card short (a name), then at most three short lines; long paragraphs inside cards are not drawn.
 
+## 6b. A pipeline of steps followed by drawings (record section 47)
+
+- A group of boxes (same tag and class, three or more), each with: the **step number** (`01`), the **name**, then **who owns it** (the owner text may carry decision-record references like `ADR-01, 07`; they are not drawn). Put them first in their section, then the section's drawings (`svg` with a `figure-label`) in the order you want them. All of it becomes one clip; if a user-stories section with a story map comes before, the clip starts from that map.
+- A figure that is not meant for the clip goes under `data-clip="skip"`. Text between the figures (the h3 headings and paragraphs) is not drawn.
+- The bottom 27 % of such a clip is kept empty for text you add later in Resolve.
+
 ## Open (not designed yet, so no rule yet)
 
 Numbers beyond the intro strip, other card sets (what makes a card set a "list of principles" or "options"), tables as a type, charts and timelines, process steps, quotes. The rules will be added here as each is designed.

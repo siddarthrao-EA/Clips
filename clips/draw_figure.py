@@ -32,6 +32,7 @@ STATEMENT = {"line_s": 0.7, "mark_s": 0.4, "rule_s": 0.35, "hold_s": 1.2, "move_
 SEQUENCE = {"out_s": 0.8, "drift": 0.25}      # a section clip that chains table, statement and figure: the table leaves upward before the statement (record section 42, to be confirmed)
 STORIES = {"hold_s": 0.8, "title_s": 1.3, "grow_s": 0.9, "dim": 0.18, "dim_s": 0.35, "line_s": 0.5, "read_base_s": 1.0, "read_per_char_s": 0.015, "back_s": 0.9, "chip_s": 0.4,
            "ac_s": 0.6, "fade_s": 0.8, "col_s": 0.6, "fly_s": 0.9, "fly_lag": 0.12, "icon_s": 0.4, "end_s": 0.5}      # the user-story clip: first version, to be confirmed on a real clip (record section 46)
+CHAIN = {"title_s": 1.3, "hold_s": 0.8, "morph_s": 1.1, "text_s": 0.5, "hl_s": 0.4, "hl_hold_s": 1.0}      # a section clip that starts from the story map and goes through the pipeline of agents (record section 47, to be confirmed)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
@@ -203,6 +204,60 @@ def make_card(person, cx, cy, w, h, d, name_px, role_px, head_dy=0, text_dy=None
     rl = left_text(person["role"], role_px, look.SUB, look.MONO, False, avail).shift(at_px(tx, cy + (head_dy if text_dy is None else text_dy + 28) + (role_px * 1.5 if text_dy is None else 0)))
     return VGroup(rect, circ, ic, nm, rl)
 
+
+
+def chip_mob(text, edge, cx, cy, w=96, h=30, px=16):
+    box = RoundedRectangle(corner_radius=h / 2 * U, width=w * U, height=h * U).move_to(at_px(cx, cy)).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(1.5))
+    label = txt(text, px, edge, look.MONO, True).move_to(box.get_center())
+    return VGroup(box, label)
+
+
+def layout_story_map(stages):
+    """The story map (the figure at the end of a stories clip): (stage boxes, arrows, owners, where each number goes {id: (x, y, icon x)}). A stage box is
+    VGroup(body, rule under the head, name, rule above the owners)."""
+    GAP, TOP = 48, 330
+    colw = (1728 - (len(stages) - 1) * GAP) / len(stages)
+    colh = 80 + max(len(sg["ids"]) for sg in stages) * 76 + 90
+    col_x = lambda j: 96 + j * (colw + GAP)
+    cols, arrows, owners, targets = VGroup(), VGroup(), VGroup(), {}
+    for j, sg in enumerate(stages):
+        x0 = col_x(j)
+        body_box = RoundedRectangle(corner_radius=14 * U, width=colw * U, height=colh * U).move_to(at_px(x0 + colw / 2, TOP + colh / 2)).set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
+        rule_h = Line(at_px(x0, TOP + 80), at_px(x0 + colw, TOP + 80)).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
+        name = base_text(sg["name"].upper(), 26, look.INK, look.DISPLAY, True).shift(at_px(x0 + 24, TOP + 50))
+        rule_f = Line(at_px(x0, TOP + colh - 70), at_px(x0 + colw, TOP + colh - 70)).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
+        cols.add(VGroup(body_box, rule_h, name, rule_f))
+        if sg["owner"]:
+            owners.add(left_text(sg["owner"], 20, look.SUB, look.MONO, False, colw - 48).shift(at_px(x0 + 24, TOP + colh - 26)))
+        for r, sid in enumerate(sg["ids"]):
+            targets[sid] = (x0 + 24 + 48 + 16 + 52, TOP + 80 + 44 + r * 76, x0 + 24 + 24)
+        if j:
+            arrows.add(Arrow(at_px(col_x(j) - GAP + 4, TOP + 40), at_px(col_x(j) - 4, TOP + 40), buff=0, color=look.SOFT_LINE, stroke_width=stroke(2), tip_length=12 * U,
+                             max_tip_length_to_length_ratio=1, max_stroke_width_to_length_ratio=1000))
+    return cols, arrows, owners, targets
+
+
+def story_map_icon(person, cx, cy):
+    edge = edge_of(person)
+    circ = Circle(radius=24 * U).move_to(at_px(cx, cy)).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(2))
+    return VGroup(circ, icon_mob(person, 48, edge).move_to(circ.get_center()))
+
+
+def house_title(text):
+    words = text.upper().split()
+    tpx = 64
+    widths = [base_text(w_, tpx, look.INK, look.DISPLAY, True).width / U for w_ in words]
+    if sum(widths) + tpx * 0.34 * (len(words) - 1) > 1728:
+        tpx = 48
+        widths = [base_text(w_, tpx, look.INK, look.DISPLAY, True).width / U for w_ in words]
+    x_, group, rect = 96, VGroup(), None
+    for i_, w_ in enumerate(words):
+        group.add(base_text(w_, tpx, look.INK, look.DISPLAY, True).shift(at_px(x_, 168)))
+        if i_ == len(words) - 1:
+            rect = Rectangle(width=(widths[i_] + 32) * U, height=tpx * 1.25 * U).set_fill(look.VERM_DARK, opacity=1).set_stroke(width=0)
+            rect.move_to(at_px(x_ + widths[i_] / 2, 168 - tpx * 0.35))
+        x_ += widths[i_] + tpx * 0.34
+    return group, rect
 
 
 def board_geometry(n):
@@ -441,27 +496,6 @@ class Figure(Scene):
         n = len(people)
         bw_, bh_, big_pos = board_geometry(n)
 
-        def house_title(text):
-            words = text.upper().split()
-            tpx = 64
-            widths = [base_text(w_, tpx, look.INK, look.DISPLAY, True).width / U for w_ in words]
-            if sum(widths) + tpx * 0.34 * (len(words) - 1) > 1728:
-                tpx = 48
-                widths = [base_text(w_, tpx, look.INK, look.DISPLAY, True).width / U for w_ in words]
-            x_, group, rect = 96, VGroup(), None
-            for i_, w_ in enumerate(words):
-                group.add(base_text(w_, tpx, look.INK, look.DISPLAY, True).shift(at_px(x_, 168)))
-                if i_ == len(words) - 1:
-                    rect = Rectangle(width=(widths[i_] + 32) * U, height=tpx * 1.25 * U).set_fill(look.VERM_DARK, opacity=1).set_stroke(width=0)
-                    rect.move_to(at_px(x_ + widths[i_] / 2, 168 - tpx * 0.35))
-                x_ += widths[i_] + tpx * 0.34
-            return group, rect
-
-        def chip_mob(text, edge, cx, cy, w=96, h=30, px=16):
-            box = RoundedRectangle(corner_radius=h / 2 * U, width=w * U, height=h * U).move_to(at_px(cx, cy)).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(1.5))
-            label = txt(text, px, edge, look.MONO, True).move_to(box.get_center())
-            return VGroup(box, label)
-
         def with_ac(person, i, ac):
             """The card as it ends: name and role up, the acceptance criteria below (the number goes at the top right)."""
             cx, cy = big_pos(i)
@@ -519,29 +553,7 @@ class Figure(Scene):
             self.wait(MOTION["hold_s"])
             return
         # the board gives way to the story map: the numbers stay, everything else fades, the numbers assemble into their stages
-        GAP, TOP = 48, 330
-        COLW = (1728 - (len(stages) - 1) * GAP) / len(stages)
-        rows_max = max(len(sg["ids"]) for sg in stages)
-        COLH = 80 + rows_max * 76 + 90
-        col_x = lambda j: 96 + j * (COLW + GAP)
-        cols, arrows, owners, targets = VGroup(), VGroup(), VGroup(), {}
-        for j, sg in enumerate(stages):
-            x0 = col_x(j)
-            body_box = RoundedRectangle(corner_radius=14 * U, width=COLW * U, height=COLH * U).move_to(at_px(x0 + COLW / 2, TOP + COLH / 2)).set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
-            rule_h = Line(at_px(x0, TOP + 80), at_px(x0 + COLW, TOP + 80)).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
-            name = base_text(sg["name"].upper(), 26, look.INK, look.DISPLAY, True).shift(at_px(x0 + 24, TOP + 50))
-            rule_f = Line(at_px(x0, TOP + COLH - 70), at_px(x0 + COLW, TOP + COLH - 70)).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
-            cols.add(VGroup(body_box, rule_h, name, rule_f))
-            if sg["owner"]:
-                owners.add(left_text(sg["owner"], 20, look.SUB, look.MONO, False, COLW - 48).shift(at_px(x0 + 24, TOP + COLH - 26)))
-            for r, sid in enumerate(sg["ids"]):
-                targets[sid] = (x0 + 24 + 48 + 16 + 52, TOP + 80 + 44 + r * 76, x0 + 24 + 24)
-            if j:
-                arrows.add(Arrow(at_px(col_x(j) - GAP + 4, TOP + 40), at_px(col_x(j) - 4, TOP + 40), buff=0, color=look.SOFT_LINE, stroke_width=stroke(2), tip_length=12 * U,
-                                 max_tip_length_to_length_ratio=1, max_stroke_width_to_length_ratio=1000))
-        for sid, (chip, i) in chips.items():                  # the numbers leave their cards and stay on screen
-            card_of[sid].remove(chip)
-            self.add(chip)
+        cols, arrows, owners, targets = layout_story_map(stages)
         keep = {id(m_) for g in [new_title, new_rect] for m_ in g.get_family()} | {id(m_) for c_, _ in chips.values() for m_ in c_.get_family()}
         gone = [m_ for m_ in self.mobjects if id(m_) not in keep]
         self.play(*[FadeOut(m_) for m_ in gone], FadeIn(cols), run_time=STORIES["fade_s"], rate_func=EVEN)
@@ -557,12 +569,57 @@ class Figure(Scene):
         icons_in = VGroup()
         for sid, (chip, i) in chips.items():
             if sid in targets:
-                edge = edge_of(people[i])
-                circ = Circle(radius=24 * U).move_to(at_px(targets[sid][2], targets[sid][1])).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(2))
-                icons_in.add(VGroup(circ, icon_mob(people[i], 48, edge).move_to(circ.get_center())))
+                icons_in.add(story_map_icon(people[i], targets[sid][2], targets[sid][1]))
         self.play(LaggedStart(*[GrowFromCenter(g_) for g_ in icons_in], lag_ratio=0.15), run_time=STORIES["icon_s"] + 0.15 * (len(icons_in) - 1), rate_func=EVEN)
         self.play(FadeIn(owners), *[Create(a_) for a_ in arrows], run_time=0.6, rate_func=EVEN)
         self.wait(MOTION["hold_s"])
+
+    def pipeline_scene(self, fig, old=None, hold_title_ids=None):
+        """A numbered pipeline (record section 47): one box per step with its number, its name and its owner, boxes joined by arrows; then each box in
+        the red/orange, one at a time. old: the story map of the stories clip, which the boxes grow out of (the old boxes become the new ones)."""
+        boxes = fig["boxes"]
+        n = len(boxes)
+        GAP, TOP, H = 44, 340, 250
+        bw = (1728 - (n - 1) * GAP) / n
+        made, rects = [], []
+        for j, b in enumerate(boxes):
+            x0 = 96 + j * (bw + GAP)
+            rect = RoundedRectangle(corner_radius=14 * U, width=bw * U, height=H * U).move_to(at_px(x0 + bw / 2, TOP + H / 2)).set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
+            num = txt(b["num"], 22, look.VERM, look.MONO, True).move_to(at_px(x0 + 24, TOP + 40), aligned_edge=LEFT)
+            words, lines, cur = b["name"].upper().split(), [], ""
+            for w_ in words:                                     # at most two lines, the width of the box
+                trial = (cur + " " + w_).strip()
+                if cur and base_text(trial, 28, look.INK, look.DISPLAY, True).width / U > bw - 48:
+                    lines.append(cur)
+                    cur = w_
+                else:
+                    cur = trial
+            lines.append(cur)
+            name = VGroup(*[left_text(ln, 28, look.INK, look.DISPLAY, True, bw - 48).shift(at_px(x0 + 24, TOP + 106 + k * 38)) for k, ln in enumerate(lines)])
+            owner = left_text(b["owner"], 20, look.SUB, look.MONO, False, bw - 48).shift(at_px(x0 + 24, TOP + H - 30)) if b["owner"] else VGroup()
+            made.append(VGroup(rect, num, name, owner))
+            rects.append(rect)
+        arrows = VGroup(*[Arrow(at_px(96 + j * (bw + GAP) - GAP + 4, TOP + H / 2), at_px(96 + j * (bw + GAP) - 4, TOP + H / 2), buff=0, color=look.SOFT_LINE, stroke_width=stroke(2),
+                                tip_length=12 * U, max_tip_length_to_length_ratio=1, max_stroke_width_to_length_ratio=1000) for j in range(1, n)])
+        texts = VGroup(*[VGroup(m_[1], m_[2], m_[3]) for m_ in made])
+        if old is not None:                                      # the story map's boxes grow into the agents
+            old_boxes = [c_[0].copy() for c_ in old["cols"]]
+            self.add(*old_boxes)
+            self.play(FadeOut(old["gone"]), *[ReplacementTransform(ob, rects[j]) for j, ob in enumerate(old_boxes[:n])],
+                      *[FadeOut(ob) for ob in old_boxes[n:]], *[FadeIn(rects[j]) for j in range(len(old_boxes), n)],
+                      run_time=CHAIN["morph_s"], rate_func=EVEN)
+        else:
+            self.play(LaggedStart(*[FadeIn(r_) for r_ in rects], lag_ratio=0.2), run_time=0.8 + 0.2 * (n - 1), rate_func=rate_functions.linear)
+        self.play(FadeIn(texts, shift=UP * 0.04), *[Create(a_) for a_ in arrows], run_time=CHAIN["text_s"], rate_func=EVEN)
+        previous = None
+        for j, m_ in enumerate(made):                            # one agent at a time in the red/orange
+            anims = [m_[0].animate.set_fill(look.VERM_DARK, opacity=1).set_stroke(look.VERM, width=stroke(2.5)), m_[3].animate.set_color(look.INK)]
+            if previous is not None:
+                anims += [previous[0].animate.set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1)), previous[3].animate.set_color(look.SUB)]
+            self.play(*anims, run_time=CHAIN["hl_s"], rate_func=EVEN)
+            self.wait(CHAIN["hl_hold_s"])
+            previous = m_
+        self.play(previous[0].animate.set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1)), previous[3].animate.set_color(look.SUB), run_time=CHAIN["hl_s"], rate_func=EVEN)
 
     def construct(self):
         if FIG.get("kind") == "stories":
@@ -604,7 +661,7 @@ class Figure(Scene):
 
         # ------------------------------------------------------------------ title block
         label, caption = FIG.get("label", ""), FIG.get("title", "")
-        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "sequence", "stories", "intro")
+        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "sequence", "stories", "pipeline", "intro")
         if html_part:                                           # card grid or table: heading is the title, the section label the kicker, the lead the subline
             title_text, sub_text = caption or label, FIG.get("caption", "")
             code = label.upper()[:44] if caption and label else ""
@@ -683,14 +740,15 @@ class Figure(Scene):
                 size = 20 if wrap(sub_text, 20, 1728, 2) else 16
             subline = VGroup(*[txt(l, size, look.SUB) for l in lines]).arrange(DOWN, aligned_edge=LEFT, buff=size * 0.45 * U)
             subline.move_to(at_px(96, sub_y), aligned_edge=UP + LEFT)
-        if EMBED:
+        quiet = EMBED or bool(FIG.get("start_from"))
+        if quiet:
             subline, blocks = None, []
         if "subline" in HIDE:
             if subline is None and "hide" in EXPLICIT:
                 note(f'{FIG["id"]}: this clip has no subline, so "hide subline" changed nothing.')
             subline = None
         title_in = ([] if "kicker" in HIDE or EMBED else [kicker]) + ([title_words] if len(title_words) else [])
-        if EMBED:
+        if quiet:
             title_in = []
         if title_in:
             self.play(*[FadeIn(m, shift=DOWN * 0.12) for m in title_in], run_time=MOTION["title_s"], rate_func=SOFT)
@@ -1270,13 +1328,38 @@ class Figure(Scene):
                 built.append((s, curve))
 
         # ------------------------------------------------------------------ a section clip: its parts one after another under one title (record section 42)
+        if FIG.get("kind") == "pipeline":
+            self.pipeline_scene(FIG)
         if FIG.get("kind") == "sequence":
             title_ids = {id(m_) for g in [kicker, title_words, *rects, subline] if g is not None for m_ in g.get_family()}
+            room_ = dict(ROOM_DEFAULT, y1=FIG["room_bottom"]) if FIG.get("room_bottom") else None
+            old = None
+            sf = next((f for f in PAGE["figures"] if f["id"] == FIG.get("start_from")), None)
+            if sf:                                              # the first frame is the last frame of the stories clip: its story map
+                new_title, new_rect = house_title(FIG["title"])
+                title_ids = {id(m_) for g in [new_title, new_rect] for m_ in g.get_family()}
+                old_title, old_rect = house_title(sf["title"])
+                cols_, arrows_, owners_, targets_ = layout_story_map(sf["stages"])
+                chips_ = VGroup()
+                for st_ in sf["stories"]:
+                    if st_.get("person") is not None and st_["id"] in targets_:
+                        tx_, ty_, ix_ = targets_[st_["id"]]
+                        chips_.add(chip_mob(st_["id"], edge_of(sf["people"][st_["person"]]), tx_, ty_), story_map_icon(sf["people"][st_["person"]], ix_, ty_))
+                self.add(old_rect, old_title, cols_, arrows_, owners_, chips_)
+                self.wait(CHAIN["hold_s"])
+                self.play(FadeOut(old_title), FadeOut(old_rect), run_time=0.5, rate_func=EVEN)
+                self.play(FadeIn(new_title, shift=DOWN * 0.12), run_time=CHAIN["title_s"], rate_func=SOFT)
+                self.play(GrowFromEdge(new_rect, LEFT), run_time=0.5, rate_func=EVEN)
+                self.bring_to_front(new_title)
+                old = {"cols": cols_, "gone": VGroup(cols_, arrows_, owners_, chips_)}
             for n_, stage in enumerate(FIG["stages"]):
                 if n_:                                          # the part before leaves upward, then the next one starts
                     gone = [m_ for m_ in self.mobjects if id(m_) not in title_ids]
                     self.play(*[FadeOut(m_, shift=UP * SEQUENCE["drift"]) for m_ in gone], run_time=SEQUENCE["out_s"], rate_func=EVEN)
-                self.embed(stage, None, stage.get("kind") or "drawing")
+                if n_ == 0 and old is not None and stage.get("kind") == "pipeline":
+                    self.pipeline_scene(stage, old)
+                else:
+                    self.embed(stage, room_, stage.get("kind") or "drawing")
 
         # ------------------------------------------------------------------ source line
         source_text = "SOURCE · " + PROJECT + (" · " + FIG["section"].upper() if FIG.get("section") else "")
