@@ -621,6 +621,37 @@ class Figure(Scene):
             previous = m_
         self.play(previous[0].animate.set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1)), previous[3].animate.set_color(look.SUB), previous[1].animate.set_color(look.VERM), run_time=CHAIN["hl_s"], rate_func=EVEN)
 
+    def stats_scene(self, fig):
+        """A grid of big numbers with their labels (record section 50); if a figure backs them, the numbers then shrink and move up and the figure builds
+        below, as with a statement (section 41)."""
+        stats = fig["stats"]
+        n, GAP = len(stats), 48
+        w = (1728 - (n - 1) * GAP) / n
+        TOP = 380
+        cells, items = [], []
+        for j, st in enumerate(stats):
+            x0 = 96 + j * (w + GAP)
+            edge = look.style_of(GROUPS, st["key"])["edge"] if st["key"] != look.NEUTRAL_KEY else look.INK
+            rule = Line(at_px(x0, TOP), at_px(x0 + 96, TOP)).set_stroke(edge, width=stroke(5))
+            value = left_text(st["value"], 76, edge, look.DISPLAY, True, w).shift(at_px(x0, TOP + 100))
+            lines = textwrap.wrap(st["label"].upper(), max(int(w / (22 * 0.6)), 12))
+            label = VGroup(*[base_text(ln, 22, look.SUB, look.MONO, True).shift(at_px(x0, TOP + 160 + k * 32)) for k, ln in enumerate(lines)])
+            cells.append((rule, value, label))
+            items.extend([rule, value, label])
+        for rule, value, label in cells:
+            self.play(Create(rule), run_time=0.3, rate_func=EVEN)
+            self.play(FadeIn(value, shift=UP * 0.06), run_time=0.7, rate_func=EVEN)
+            self.play(FadeIn(label, shift=UP * 0.04), run_time=0.4, rate_func=EVEN)
+        support = next((f for f in PAGE["figures"] if f["id"] == fig.get("support")), None)
+        if support:
+            self.wait(STATEMENT["hold_s"])
+            sc, top_to = STATEMENT["scale"], STATEMENT["top_to"]
+            block = VGroup(*items)
+            bottom_orig = TOP + 160 + 32 * max(len(textwrap.wrap(st_["label"], max(int(w / (22 * 0.6)), 12))) for st_ in stats)
+            self.play(block.animate.scale(sc, about_point=at_px(96, TOP)).shift(UP * (TOP - top_to) * U), run_time=STATEMENT["move_s"], rate_func=EVEN)
+            bottom = top_to + (bottom_orig - TOP) * sc
+            self.embed(support, {"x0": 96, "y0": int(bottom + 40), "x1": 1824, "y1": 960}, "drawing")
+
     def panels_scene(self, fig):
         """Two or more graphs side by side, each with its caption, then a text under them (record section 49)."""
         n, GAP = len(fig["panels"]), 48
@@ -679,7 +710,7 @@ class Figure(Scene):
 
         # ------------------------------------------------------------------ title block
         label, caption = FIG.get("label", ""), FIG.get("title", "")
-        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "sequence", "stories", "pipeline", "panels", "intro")
+        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "sequence", "stories", "pipeline", "panels", "stats", "intro")
         if html_part:                                           # card grid or table: heading is the title, the section label the kicker, the lead the subline
             title_text, sub_text = caption or label, FIG.get("caption", "")
             code = label.upper()[:44] if caption and label else ""
@@ -1357,6 +1388,8 @@ class Figure(Scene):
             self.pipeline_scene(FIG)
         if FIG.get("kind") == "panels":
             self.panels_scene(FIG)
+        if FIG.get("kind") == "stats":
+            self.stats_scene(FIG)
         if FIG.get("kind") == "sequence":
             title_ids = {id(m_) for g in [kicker, title_words, *rects, subline] if g is not None for m_ in g.get_family()}
             room_ = dict(ROOM_DEFAULT, y1=FIG["room_bottom"]) if FIG.get("room_bottom") else None

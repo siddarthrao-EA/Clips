@@ -79,6 +79,10 @@ def group_keys(figure):
         for person in (figure.get("thread") or {}).get("people", []):
             yield person["key"]
         return
+    if figure.get("kind") == "stats":
+        for st in figure["stats"]:
+            yield st["key"]
+        return
     if figure.get("kind") in ("statement", "sequence"):
         return
     if figure.get("kind") in ("profiles", "stories"):

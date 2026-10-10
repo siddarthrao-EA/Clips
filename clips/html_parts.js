@@ -28,7 +28,7 @@
       if (!shown(n) || n.matches(NOT_PARTS)) return;
       if (hasDirectText(n)) {
         const c = getComputedStyle(n);
-        out.push({text: textOf(n), size: px(c.fontSize), weight: parseInt(c.fontWeight) || 400,
+        out.push({text: textOf(n), size: px(c.fontSize), weight: parseInt(c.fontWeight) || 400, color: c.color,
                   family: c.fontFamily.split(',')[0].replace(/["']/g, '').trim(), upper: c.textTransform === 'uppercase'});
         return;
       }
@@ -191,7 +191,12 @@
     const ur = Math.max(...rects.map(r => r.x + r.w)), ub = Math.max(...rects.map(r => r.y + r.h));
     // the figure right after the group (a user-story section ends with its story map): its label and the repeated boxes with their lines
     let figure = null;
-    const nxt = members[members.length - 1].nextElementSibling;
+    let nxt = members[members.length - 1].nextElementSibling;
+    if (!(nxt && nxt.classList.contains('figure'))) {          // a grid of numbers is followed by a paragraph or two, then its figure: look among the grid's next siblings
+      nxt = null;
+      let n = parent.nextElementSibling;
+      for (let i = 0; n && i < 3 && !nxt; i++, n = n.nextElementSibling) if (n.classList.contains('figure')) nxt = n;
+    }
     if (nxt && nxt.classList.contains('figure') && shown(nxt)) {
       const lab = nxt.querySelector('.figure-label'), body = nxt.querySelector('.figure-body') || nxt;
       const repeat = root => {

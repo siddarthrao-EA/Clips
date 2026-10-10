@@ -242,7 +242,7 @@ def build_table(table, index, page_title, notes):
                     "label": table.get("label", ""), "title": table.get("heading", "") or table.get("caption", ""),
                     "caption": table.get("lead", ""), "emphasis": table.get("emphasis", []), "section": page_title,
                     "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1],
-                    "indent": table.get("indent", 0), "x": x0, "y": y0, "w": total_w, "h": height, "widths": widths, "size": size, "head_size": head_size, "rows": laid,
+                    "indent": table.get("indent", 0), "page_y": table.get("rect", {}).get("y", 0), "x": x0, "y": y0, "w": total_w, "h": height, "widths": widths, "size": size, "head_size": head_size, "rows": laid,
                     "summary": f"{len(table['rows'])} rows x {len(widths)} columns" + (f", part {p} of {len(parts)}" if len(parts) > 1 else "")})
     if len(parts) > 1:
         notes.append(f"table-{index:02d}: split into {len(parts)} parts (too tall for one frame at the smallest text size, 14 px); each part repeats the header row.")
@@ -525,6 +525,26 @@ def link_dashboards(html_figures, drawings, sections):
     return out
 
 
+def stat_cards(group):
+    """[{value, label, key}] when every card of the group is a big number over a small label (a stat), else None (record section 50)."""
+    out = []
+    for c in group["cards"]:
+        b = c["blocks"]
+        if len(b) != 2 or not re.search(r"\d", b[0]["text"]) or b[0]["size"] < 1.5 * b[1]["size"]:
+            return None
+        out.append({"value": b[0]["text"], "label": b[1]["text"], "key": look.key_of(look.parse_colour(b[0].get("color", ""))[0])})
+    return out if len(out) >= 2 else None
+
+
+def build_stats(group, stats, index, page_title, notes):
+    heading = group.get("heading", "")
+    title = re.sub(r"^\s*\d+\s*[.\u00b7:\-\u2014\u2013]?\s*", "", heading).strip() or heading
+    return {"id": f"stats-{index:02d}", "kind": "stats", "label": heading, "title": title, "caption": "", "emphasis": [], "section": page_title,
+            "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "stats": stats, "page_y": group["rect"]["y"],
+            "support_label": (group.get("figure") or {}).get("label", ""),
+            "summary": f"{len(stats)} numbers: " + ", ".join(s_["value"] for s_ in stats)}
+
+
 def link_profile_colours(figures, drawings):
     """Each person gets the colour group of the box with their name in a drawing of the page (SLUDGE: the relationship map, Fig 2.1), if there is one;
     otherwise the colour of their role tag stays."""
@@ -606,13 +626,13 @@ def link_statement_support(html_figures, figures):
     """A statement whose call-out is followed by a figure on the page (record section 41) names it: statement["support"] = the id of that drawing."""
     norm = lambda t: re.sub(r"\W+", " ", t or "").strip().lower()
     for st in html_figures:
-        label = st.pop("support_label", "") if st.get("kind") == "statement" else ""
+        label = st.pop("support_label", "") if st.get("kind") in ("statement", "stats") else ""
         if not label:
             continue
-        hit = next((f for f in figures if f.get("kind") is None and norm(f.get("label")) == norm(label)), None)
+        hit = next((f for f in figures if f.get("kind") is None and norm(label) in (norm(f.get("label")), norm(f.get("title")))), None)
         if hit:
             st["support"] = hit["id"]
-            st["summary"] += f', with {hit.get("label") or hit["id"]}'
+            st["summary"] += f', with {hit.get("label") or hit.get("title") or hit["id"]}'
 
 
 def link_sequences(html_figures):
@@ -622,6 +642,9 @@ def link_sequences(html_figures):
     groups = {}
     for st in html_figures:
         heading = st.pop("table_before", "") if st.get("kind") == "statement" else ""
+        if st.get("kind") == "stats" and st.get("support"):          # a grid of numbers with its figure plays like a statement after the section's table
+            if any(f.get("kind") == "table" and f.get("title") == st["label"] and not f.get("part") and f.get("page_y", 0) < st.get("page_y", 0) for f in html_figures):
+                heading = st["label"]
         if heading:
             groups.setdefault(heading, []).append(st)
     for heading, sts in groups.items():
@@ -633,7 +656,7 @@ def link_sequences(html_figures):
         tb = tables[0]
         title = re.sub(r"^\s*\d+\s*[.\u00b7:\-\u2014\u2013]?\s*", "", heading).strip() or heading
         n = int(re.search(r"-(\d+)", sts[0]["id"]).group(1))
-        names = ", then ".join(f'"{s_["label"]}"' for s_ in sts)
+        names = ", then ".join(f'"{s_["label"]}"' if s_["kind"] == "statement" else s_["summary"] for s_ in sts)
         seq = {"id": f"sequence-{n:02d}", "kind": "sequence", "label": heading, "title": title, "caption": "", "emphasis": [], "section": sts[0]["section"],
                "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "stages": [tb] + sts,
                "summary": f'{tb["summary"]}, then {names}, then its figure'}
@@ -712,6 +735,10 @@ def build(parts, notes):
         boxes = pipeline_boxes(group)
         if boxes:
             figures.append(build_pipeline(group, boxes, n, page_title))
+            continue
+        stats = stat_cards(group)
+        if stats:
+            figures.append(build_stats(group, stats, n, page_title, notes))
             continue
         stories = story_cards(group)
         if stories:

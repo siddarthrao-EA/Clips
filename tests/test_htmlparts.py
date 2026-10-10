@@ -503,3 +503,16 @@ class Dashboards(unittest.TestCase):
         self.assertEqual(stages[0]["tag"], "Coverage")
         self.assertEqual(stages[2]["text"]["heading"], "Human Oversight")
         self.assertEqual(out[0]["title"], "Success Metrics")
+
+
+class StatsGrid(unittest.TestCase):
+    def group(self, cards):
+        return {"heading": "12 Cost", "rect": {"x": 0, "y": 500, "w": 800, "h": 100}, "cards": [{"blocks": [{"text": v, "size": 28, "color": "rgb(0, 128, 96)"}, {"text": l, "size": 12}]} for v, l in cards]}
+
+    def test_big_number_over_a_label_is_a_stat(self):
+        stats = htmlparts.stat_cards(self.group([("£3.1k", "running cost"), ("£2.0m", "inaction")]))
+        self.assertEqual([s["value"] for s in stats], ["£3.1k", "£2.0m"])
+
+    def test_text_cards_are_not_stats(self):
+        g = self.group([("Router", "Gemini"), ("Detector", "Gemini")])
+        self.assertIsNone(htmlparts.stat_cards(g))

@@ -79,6 +79,13 @@
 - A paragraph to be shown under the graphs gets `data-clip="text"`; the heading just before it (an `h3`/`h4` or an element whose class contains `heading`) is shown with it. Only the first marked text of a section is drawn.
 - The section's own paragraphs, headings and kicker are not drawn.
 
+## 6d. Table, numbers, chart (record section 50)
+
+- In one `section`: a `table` (heading = the section's), then a **grid of numbers**: a group of cells (same tag and class, two or more) each holding **a big number and, under it, a short label** (the number at least 1.5 times the label's size, with a digit in it); give the number its colour class (teal, coral and so on): the colour is kept. Directly after the grid, or after one or two paragraphs, the **figure** that backs the numbers (an `svg` with a `figure-label`). The paragraphs and the note under the figure are not drawn.
+- Numbers shown as ranges (`£3.1k to 8.2k`) are shown as written; they do not count up.
+- **Charts in a panel:** if the figure has a box with a line (chart) in it, text written inside the box stays where you put it on the page (top left, for example), it is not centred. Keep the text away from the line.
+- **Not drawn at all, for now:** a section made of a long table of decisions (ADRs) and a table of objections have no designed clip yet.
+
 ## Open (not designed yet, so no rule yet)
 
 Numbers beyond the intro strip, other card sets (what makes a card set a "list of principles" or "options"), tables as a type, charts and timelines, process steps, quotes. The rules will be added here as each is designed.

@@ -259,6 +259,27 @@ def _straight(d):
     return [float(v) for v in found.groups()] if found else None
 
 
+def panel_labels(steps):
+    """A box that holds a chart (a line inside it and no other box) is a panel: the texts written in it stay where the page puts them, as labels, and are
+    not centred in the box like the text of a card (record section 50)."""
+    def pts(t):
+        return t.get("points") if t["kind"] == "polyline" else ([(t["x1"], t["y1"]), (t["x2"], t["y2"])] if t["kind"] == "guide" and "x1" in t else None)
+
+    out = []
+    for i, st in enumerate(steps):
+        out.append(st)
+        if st["kind"] != "box" or not st["texts"]:
+            continue
+        r, later = st["rect"], steps[i + 1:]
+        within = lambda x, y: r["x"] <= x <= r["x"] + r["w"] and r["y"] <= y <= r["y"] + r["h"]
+        lines = [t for t in later if pts(t) and all(within(x, y) for x, y in pts(t))]
+        boxes = [t for t in later if t["kind"] == "box" and within(t["rect"]["x"], t["rect"]["y"])]
+        if lines and not boxes:
+            out.append({"kind": "labels", "texts": [dict(t, bold=t.get("bold", False)) for t in st["texts"]]})
+            st["texts"] = []
+    return out
+
+
 def figure(svg, index, styles=None, problems=None):
     problems = set() if problems is None else problems
     box = [_num(v) for v in re.split(r"[ ,]+", (svg.get("viewbox") or "").strip()) if v] or [0, 0, 100, 100]
@@ -323,7 +344,7 @@ def figure(svg, index, styles=None, problems=None):
     for other in svg.find_all(["polygon", "image", "use"]):
         if not any(p.name in NOT_SHAPES for p in other.parents):
             skipped.append(other.name)
-    steps = arrows_first(timeline(guides(steps)))
+    steps = arrows_first(timeline(guides(panel_labels(steps))))
     caption = _caption(svg)
     label = caption[0][0] if len(caption) > 1 else ""
     heading = caption[0][1] if len(caption) > 1 else (caption[-1][1] if caption else None)    # the line used as the title
