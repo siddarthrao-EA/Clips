@@ -348,6 +348,22 @@ def build_simulation(sim, index, page_title, notes):
             "summary": f"{len(scenarios)} scenarios, {len(stages)} stages, {min(len(s['lines']) for s in scenarios)} to {max(len(s['lines']) for s in scenarios)} output lines each"}
 
 
+def build_deck(deck, index, page_title, notes):
+    """A figure dict for a slide deck shown as a carousel, or None (record section 52). A headline written in brackets is a placeholder, not a headline."""
+    slides = []
+    for n, pn in enumerate(deck["panels"]):
+        head = pn.get("headline", "").strip()
+        if head.startswith("(") and head.endswith(")"):
+            head = ""
+        slides.append({"button": deck["buttons"][n] if n < len(deck["buttons"]) else f"{n + 1}", "headline": head, "sub": pn.get("sub", ""),
+                       "body": pn.get("body", ""), "note": pn.get("note", "")})
+    if len(slides) < 2:
+        return None
+    heading = re.sub(r"^\s*\d+\s*[.\u00b7:\-\u2014\u2013]?\s*", "", deck.get("heading", "")).strip() or "Deck"
+    return {"id": f"deck-{index:02d}", "kind": "deck", "label": deck.get("heading", ""), "title": heading, "caption": "", "emphasis": [], "section": page_title,
+            "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "slides": slides, "summary": f"{len(slides)} slides: " + ", ".join(s_["button"] for s_ in slides)}
+
+
 # ------------------------------------------------------------------ profiles
 
 TITLES = {"lord", "dr", "mr", "mrs", "ms", "miss", "sir", "dame", "prof"}
@@ -769,6 +785,10 @@ def build(parts, notes):
             figures.append(fig)
         else:
             listed.append({"kind": "simulation", "title": sim.get("heading", ""), "summary": "its scenarios could not be read from the page; it will not be drawn"})
+    for n, deck in enumerate(parts.get("decks", []), 1):
+        fig = build_deck(deck, n, page_title, notes)
+        if fig:
+            figures.append(fig)
     for group in parts.get("diagrams", []):
         listed.append({"kind": "diagram", "title": group.get("heading", ""), "summary": "not built yet; it will not be drawn"})
     return figures, listed

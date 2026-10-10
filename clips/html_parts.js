@@ -267,5 +267,18 @@
     });
     if (items.length) { const head = sec.querySelector('h2, h3'); sectionItems.push({heading: head ? textOf(head) : '', items}); }
   });
-  return {title: document.title, tables, cards, diagrams, simulations, intro, callouts: calloutSections, sections: sectionItems};
+  // A slide deck shown as a carousel (record section 52): buttons that name the slides and one panel per slide (headline, sub-line, text, note). The panels that
+  // are not shown on the page are read from their text all the same.
+  const decks = [];
+  document.querySelectorAll('.carousel').forEach(c => {
+    if (!shown(c) || c.closest('[data-clip="skip"]')) return;
+    const buttons = [...c.querySelectorAll('.slide-btn')].map(b => norm(b.textContent));
+    const panels = [...c.querySelectorAll('.slide-panel')].map(pn => {
+      const pick = sel => { const e = pn.querySelector(sel); return e ? textOf(e) : ''; };
+      return {headline: pick('.slide-headline'), sub: pick('.slide-sub'), body: [...pn.querySelectorAll('.body-text')].map(textOf).join(' '), note: pick('.slide-note')};
+    });
+    const sec = c.closest('section'), head = sec ? sec.querySelector('h2, h3') : null;
+    if (buttons.length && panels.length) decks.push({heading: head ? textOf(head) : '', buttons, panels});
+  });
+  return {title: document.title, tables, cards, diagrams, simulations, intro, callouts: calloutSections, sections: sectionItems, decks};
 }

@@ -86,6 +86,12 @@
 - **Charts in a panel:** if the figure has a box with a line (chart) in it, text written inside the box stays where you put it on the page (top left, for example), it is not centred. Keep the text away from the line.
 - **Not drawn at all, for now:** a section made of a long table of decisions (ADRs) and a table of objections have no designed clip yet.
 
+## 6e. The stakeholder deck (record section 52)
+
+- A `.carousel` with a row of `.slide-btn` buttons (the text on each button is its name, for example `1 . The Gap`) and one `.slide-panel` per slide, each with `.slide-headline`, optionally `.slide-sub`, text in `.body-text` and a presenter note in `.slide-note`. Hidden panels are read too. The clip shows them in the style of the simulation.
+- A headline that is only a placeholder in brackets, `(no headline ...)`, is not drawn.
+- Presenter notes are drawn (in amber); if they should not be in the video, take the `.slide-note` out of the carousel or put it under `data-clip="skip"`.
+
 ## Open (not designed yet, so no rule yet)
 
 Numbers beyond the intro strip, other card sets (what makes a card set a "list of principles" or "options"), tables as a type, charts and timelines, process steps, quotes. The rules will be added here as each is designed.

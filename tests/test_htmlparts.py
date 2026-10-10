@@ -516,3 +516,13 @@ class StatsGrid(unittest.TestCase):
     def test_text_cards_are_not_stats(self):
         g = self.group([("Router", "Gemini"), ("Detector", "Gemini")])
         self.assertIsNone(htmlparts.stat_cards(g))
+
+
+class DeckSlides(unittest.TestCase):
+    def test_slides_with_a_bracketed_headline_have_no_headline(self):
+        deck = {"heading": "14 Stakeholder Deck", "buttons": ["1 · The Gap", "2 · Proof"],
+                "panels": [{"headline": "The Gap", "sub": "s", "body": "b", "note": "n"}, {"headline": "(no headline, live)", "sub": "", "body": "Run it", "note": "n2"}]}
+        fig = htmlparts.build_deck(deck, 1, "SLUDGE", [])
+        self.assertEqual(fig["kind"], "deck")
+        self.assertEqual([s["headline"] for s in fig["slides"]], ["The Gap", ""])
+        self.assertEqual(fig["title"], "Stakeholder Deck")

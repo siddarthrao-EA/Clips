@@ -33,6 +33,7 @@ SEQUENCE = {"out_s": 0.8, "drift": 0.25}      # a section clip that chains table
 STORIES = {"hold_s": 0.8, "title_s": 1.3, "grow_s": 0.9, "dim": 0.18, "dim_s": 0.35, "line_s": 0.5, "read_base_s": 1.0, "read_per_char_s": 0.015, "back_s": 0.9, "chip_s": 0.4,
            "ac_s": 0.6, "fade_s": 0.8, "col_s": 0.6, "fly_s": 0.9, "fly_lag": 0.12, "icon_s": 0.4, "end_s": 0.5}      # the user-story clip: first version, to be confirmed on a real clip (record section 46)
 CHAIN = {"title_s": 1.3, "hold_s": 0.8, "morph_s": 1.1, "text_s": 0.5, "hl_s": 0.4, "hl_hold_s": 1.0, "agent_hold_s": 1.0, "agent_hl_s": 0.35, "agent_each_s": 0.8}      # a section clip that starts from the story map and goes through the pipeline of agents (record section 47, to be confirmed)
+DECK = {"head_s": 0.6, "sub_s": 0.4, "body_s": 0.6, "note_s": 0.5, "out_s": 0.4, "read_base_s": 1.0, "read_per_char_s": 0.012}      # the slide deck in the style of the simulation (record section 52, to be confirmed)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
@@ -621,6 +622,93 @@ class Figure(Scene):
             previous = m_
         self.play(previous[0].animate.set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1)), previous[3].animate.set_color(look.SUB), previous[1].animate.set_color(look.VERM), run_time=CHAIN["hl_s"], rate_func=EVEN)
 
+    def deck_scene(self):
+        """A slide deck in the style of the simulation clip (record section 52): the row of slide buttons stays on screen and the chosen one is lit (as the
+        personas of the simulation), and under it the slide's headline, sub-line, text and presenter note appear in the panel, one slide after another."""
+        slides = FIG["slides"]
+        MINT, AMBER = look.SLOTS[0]["edge"], look.SLOTS[5]["edge"]
+        TRACK, PANEL, DIMEDGE = look.NEUTRAL["edge"], "#0a0f0d", "#26352f"
+        X0, W = 96, 1728
+        ppx, gap, pad, CW = 20, 14, 22, 0.6
+        pw = [len(sl["button"]) * ppx * CW + 2 * pad for sl in slides]
+        rows, run = [[]], 0
+        for i, w_ in enumerate(pw):
+            if rows[-1] and run + gap + w_ > W:
+                rows.append([]); run = 0
+            run += (gap if rows[-1] else 0) + w_
+            rows[-1].append(i)
+        pill_y0, pill_h = 250, 44
+        pills = [None] * len(slides)
+        for r, members in enumerate(rows):
+            x = X0
+            for i in members:
+                rect = RoundedRectangle(corner_radius=pill_h / 2 * U, width=pw[i] * U, height=pill_h * U).move_to(at_px(x + pw[i] / 2, pill_y0 + r * (pill_h + 12) + pill_h / 2))
+                rect.set_fill(opacity=0).set_stroke(TRACK, width=stroke(1.5))
+                pills[i] = (rect, txt(slides[i]["button"], ppx, look.SUB).move_to(rect.get_center()))
+                x += pw[i] + gap
+        top = pill_y0 + len(rows) * (pill_h + 12) - 12 + 30
+        panel = RoundedRectangle(corner_radius=12 * U, width=W * U, height=(1000 - top) * U).move_to(at_px(X0 + W / 2, top + (1000 - top) / 2))
+        panel.set_fill(PANEL, opacity=1).set_stroke(DIMEDGE, width=stroke(1))
+
+        def wrap_px(text, px, font, bold, width):
+            lines, cur = [], ""
+            for w_ in text.split():
+                trial = (cur + " " + w_).strip()
+                if cur and base_text(trial, px, look.INK, font, bold).width / U > width:
+                    lines.append(cur)
+                    cur = w_
+                else:
+                    cur = trial
+            return lines + ([cur] if cur else [])
+
+        def slide_mobs(sl):
+            y, parts = top + 36, {"head": VGroup(), "sub": VGroup(), "body": VGroup(), "note": VGroup()}
+            if sl["headline"]:
+                for ln in wrap_px(sl["headline"], 46, look.DISPLAY, True, W - 96)[:3]:
+                    parts["head"].add(base_text(ln, 46, look.INK, look.DISPLAY, True).shift(at_px(X0 + 48, y + 46)))
+                    y += 62
+                y += 14
+            if sl["sub"]:
+                for ln in wrap_px(sl["sub"], 28, look.MONO, False, W - 96)[:2]:
+                    parts["sub"].add(base_text(ln, 28, look.SUB).shift(at_px(X0 + 48, y + 28)))
+                    y += 42
+                y += 14
+            if sl["body"]:
+                for ln in textwrap.wrap(sl["body"], int((W - 96) / (28 * CW)))[:5]:
+                    parts["body"].add(base_text(ln, 28, look.INK if not sl["headline"] else look.SUB).shift(at_px(X0 + 48, y + 28)))
+                    y += 42
+                y += 14
+            if sl["note"]:
+                for ln in textwrap.wrap(sl["note"], int((W - 96) / (22 * CW)))[:3]:
+                    parts["note"].add(base_text(ln, 22, AMBER).shift(at_px(X0 + 48, y + 22)))
+                    y += 34
+            if y > 990:
+                note(f'{FIG["id"]}: the slide "{sl["button"]}" is longer than the panel; it runs {y - 990:.0f} px too low.')
+            return parts
+
+        self.play(FadeIn(VGroup(*[m for p_ in pills for m in p_], panel), rate_func=EVEN), run_time=SIM["intro_s"])
+        shown_ = None
+        for n, sl in enumerate(slides):
+            lights = []
+            for i, (rect, label) in enumerate(pills):
+                if i == n:
+                    lights += [rect.animate.set_fill("#14201c", opacity=1).set_stroke(MINT, width=stroke(2.5)), label.animate.set_color(look.INK)]
+                else:
+                    lights += [rect.animate.set_fill(opacity=0).set_stroke(DIMEDGE, width=stroke(1.5)), label.animate.set_color(look.DIM)]
+            if shown_ is not None:
+                lights.append(FadeOut(shown_))
+            self.play(*lights, run_time=SIM["light_s"], rate_func=EVEN)
+            lit = VGroup(*pills[n])
+            self.play(lit.animate.scale(SIM["pulse"]), run_time=SIM["pulse_s"], rate_func=EVEN)
+            self.play(lit.animate.scale(1 / SIM["pulse"]), run_time=SIM["pulse_s"], rate_func=EVEN)
+            parts = slide_mobs(sl)
+            shown_ = VGroup()
+            for key, run_s in (("head", DECK["head_s"]), ("sub", DECK["sub_s"]), ("body", DECK["body_s"]), ("note", DECK["note_s"])):
+                if len(parts[key]):
+                    shown_.add(parts[key])
+                    self.play(FadeIn(parts[key], shift=UP * 0.05), run_time=run_s, rate_func=EVEN)
+            self.wait(DECK["read_base_s"] + DECK["read_per_char_s"] * (len(sl["headline"]) + len(sl["sub"]) + len(sl["body"]) + len(sl["note"])))
+
     def stats_scene(self, fig):
         """A grid of big numbers with their labels (record section 50); if a figure backs them, the numbers then shrink and move up and the figure builds
         below, as with a statement (section 41)."""
@@ -714,7 +802,7 @@ class Figure(Scene):
 
         # ------------------------------------------------------------------ title block
         label, caption = FIG.get("label", ""), FIG.get("title", "")
-        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "sequence", "stories", "pipeline", "panels", "stats", "intro")
+        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "sequence", "stories", "pipeline", "panels", "stats", "deck", "intro")
         if html_part:                                           # card grid or table: heading is the title, the section label the kicker, the lead the subline
             title_text, sub_text = caption or label, FIG.get("caption", "")
             code = label.upper()[:44] if caption and label else ""
@@ -1394,6 +1482,8 @@ class Figure(Scene):
             self.panels_scene(FIG)
         if FIG.get("kind") == "stats":
             self.stats_scene(FIG)
+        if FIG.get("kind") == "deck":
+            self.deck_scene()
         if FIG.get("kind") == "sequence":
             title_ids = {id(m_) for g in [kicker, title_words, *rects, subline] if g is not None for m_ in g.get_family()}
             room_ = dict(ROOM_DEFAULT, y1=FIG["room_bottom"]) if FIG.get("room_bottom") else None
