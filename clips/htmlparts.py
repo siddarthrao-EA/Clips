@@ -422,9 +422,22 @@ def build_callouts(sec, index, page_title, notes):
     for n, c in enumerate(plain, 1):
         statements.append({"id": f"statement-{index:02d}{'' if len(plain) == 1 else chr(96 + n)}", "kind": "statement", "label": c["label"], "title": c["label"], "caption": "",
                            "emphasis": [], "section": page_title, "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "text": c["body"],
-                           "highlight": edit_words.problem_phrase(c["body"]) if re.search(r"problem", c["label"], re.I) else None,
+                           "highlight": edit_words.problem_phrase(c["body"]) if re.search(r"problem", c["label"], re.I) else None, "support_label": c.get("figure", ""),
                            "summary": f'"{c["label"]}", {len(c["body"].split())} words'})
     return fig, statements
+
+
+def link_statement_support(html_figures, figures):
+    """A statement whose call-out is followed by a figure on the page (record section 41) names it: statement["support"] = the id of that drawing."""
+    norm = lambda t: re.sub(r"\W+", " ", t or "").strip().lower()
+    for st in html_figures:
+        label = st.pop("support_label", "") if st.get("kind") == "statement" else ""
+        if not label:
+            continue
+        hit = next((f for f in figures if f.get("kind") is None and norm(f.get("label")) == norm(label)), None)
+        if hit:
+            st["support"] = hit["id"]
+            st["summary"] += f', with {hit.get("label") or hit["id"]}'
 
 
 def link_callout_people(figures):

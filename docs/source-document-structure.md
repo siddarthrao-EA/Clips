@@ -1,0 +1,53 @@
+# How a source document must be structured for Clips
+
+**Status:** living record, started 2026-10-10 at Siddarth's request ("I will have to standardise the source documents to meet this structure we are establishing"). It lists what the page must contain so that Clips finds each item and gives it the right clip. It grows with each content type designed with him. Each rule names the decision record section it comes from. Content types not designed yet are listed at the end as open.
+
+**The principle:** Clips never invents. Every word in a clip is on the page. An item that does not follow a rule below is either left out (and listed in `parts.txt`) or drawn the plain way. Following the rules means fewer surprises and fewer wasted clips.
+
+## 1. General rules
+
+1. One page is one project. The page title is "Name, then a dash, then what it stands for" (the text before the dash names the project in every clip).
+2. Visible text only. Anything hidden (not shown in the browser) is not read.
+3. To keep a block out of the clips on purpose, put `data-clip="skip"` on it.
+4. Text is drawn as written. Do not rely on a picture, a hover or a script to say something that matters; Clips reads the page's text.
+5. Use plain hyphens and commas in your own new text if you want the clips free of long dashes; text already on the page is drawn as it is (the factory rule of no em dashes applies to what Claude writes, not to the page).
+6. Give every section a heading (`h2` or `h3`) and, for a headline line, a `.section-kicker`.
+
+## 2. Project intro (record sections 36, 37)
+
+- The first visible `h1` is the title: the project name, then the expansion in an `<em>` (or after a dash). The name gets the orange block.
+- A strip of numbers in the hero: each has a value and a label (and a colour). Each counts up from 0 to its value, so write the value as a number with its unit (for example `98%`, `7`, `~40,000`).
+- A byline (Client, Sponsor, Track) is not drawn; it can stay on the page.
+
+## 3. People: user profiles (record sections 38, 39)
+
+- One card per person. The head of the card holds the name and the role. Below it, at least two fields, each starting with a short **bold label** (for example Goal, Fear).
+- Two kinds of people go in two separate card groups (internal stakeholders, customer personas), each with its own heading, because later content ties back to each group.
+- A role should contain a word from the icon list (`clips/icons/concepts.json`, for example regulator, advisor, customer, engineer); without one the person gets a circle with initials.
+- A person's name must be written the same way wherever the page refers back to them (the failures link to the profiles by name).
+
+## 4. Call-outs, statements and the figures that support them (record sections 40 and 41)
+
+- A call-out is a box of class `callout` with a label element (class contains `label`) and a body element (class contains `body`).
+- **Coloured call-outs** (a colour class next to `callout`): two or more in one section become the beats of one clip. A beat that is about a person starts its label or text with that person's name as on the profiles. One coloured call-out alone becomes a statement.
+- **Plain call-out** (no colour class): the section's key statement, one clip of its own. If its label contains the word "problem", the problem phrase is highlighted: write the problem with "cannot", "can't", "can not", "unable to", "fails to" or "no way to" (for example "structurally cannot scale"). The highlight is the first such phrase with its adverb and verb. Do not use "never" for a problem.
+- A paragraph (`body-text`) right after the last coloured call-out, with one **bold sentence**, becomes the closing beat of that clip (label = the text before the bold, headline = the bold sentence, supporting text = what follows).
+- **The supporting figure:** put the `figure` block (with its `figure-label`) **immediately after the call-out it supports**, with nothing between them. That figure is then drawn inside the statement clip, below the statement. Its label must be the same text as on the figure, for example "Fig. 3.1, The Coverage Gap". A figure placed anywhere else is only its own clip.
+- Put a figure after a statement only when it is the evidence for that statement. Every plain call-out followed by a figure will pull that figure in.
+
+## 5. Drawings (existing, records 16 and following)
+
+- Inline `svg` with a `figure-label` ("Fig. 3.1, Title") and an optional `figure-sublabel`. Text inside the drawing is real `text`, not outlines. A drawing with fewer than two shapes is left out.
+- Colour the shapes with colours the page already uses; the same colour means the same group in every clip of the project.
+
+## 6. Simulations (record sections 33, 34)
+
+- A `.sim-box` with `.scenario-btn` buttons, `.sim-stage` stages, and a global `scenarios` in the page's script. The blocked rule is a comment line containing `failed-grounding` (lower case). A simulation built another way is listed and not drawn.
+
+## 7. Tables and card sets (records 20 onwards)
+
+- A real `table` with a header row, or a repeated card block (same tag and class, two or more). Keep the first text of each card short (a name), then at most three short lines; long paragraphs inside cards are not drawn.
+
+## Open (not designed yet, so no rule yet)
+
+Numbers beyond the intro strip, other card sets (what makes a card set a "list of principles" or "options"), tables as a type, charts and timelines, process steps, quotes. The rules will be added here as each is designed.

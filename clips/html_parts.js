@@ -113,7 +113,8 @@
         const lab = e.querySelector('[class*="label"]'), body = e.querySelector('[class*="body"]');
         if (!lab || !body) return;
         const mods = [...e.classList].filter(c => c !== 'callout');
-        flow.push({type: 'callout', plain: mods.length === 0, label: textOf(lab), body: textOf(body), color: getComputedStyle(lab).color});
+        const nxt = e.nextElementSibling, fl = nxt && nxt.classList.contains('figure') ? nxt.querySelector('.figure-label') : null;   // the figure that supports it
+        flow.push({type: 'callout', plain: mods.length === 0, label: textOf(lab), body: textOf(body), color: getComputedStyle(lab).color, figure: fl ? textOf(fl) : ''});
       } else {
         const strong = e.querySelector('strong, b');
         let before = '', after = '', seen = false;

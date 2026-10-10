@@ -28,7 +28,7 @@ INTRO = {"title_s": 1.3, "grow_s": 0.5, "expansion_s": 0.8, "hold_s": 1.2, "move
 PROFILES = {"title_s": 1.3, "grow_s": 0.5, "icon_s": 0.5, "head_s": 0.4, "row_s": 0.5, "flag_s": 0.4, "hold_s": 1.2, "mini_s": 0.5,
             "board_s": 0.9, "board_lag": 0.12}      # profile clips as Siddarth approved them on 2026-10-10 (record sections 38 and 39)
 CALLOUTS = {"badge_s": 0.5, "head_s": 0.4, "label_s": 0.4, "line_s": 0.5, "hold_base_s": 1.5, "hold_per_char_s": 0.01, "out_s": 0.5, "arrow_s": 0.6}
-STATEMENT = {"line_s": 0.7, "mark_s": 0.4, "rule_s": 0.35}      # call-out and statement clips: first version, to be confirmed on a real clip (record section 40)
+STATEMENT = {"line_s": 0.7, "mark_s": 0.4, "rule_s": 0.35, "hold_s": 1.2, "move_s": 1.0, "scale": 0.7, "top_to": 240, "cap_s": 0.5}      # call-out and statement clips: first version, to be confirmed on a real clip (record section 40)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
@@ -36,6 +36,7 @@ MIN_FIT = 0.65                                 # text may shrink to this share o
 ROOM = {"x0": 96, "y0": 300, "x1": 1824, "y1": 960}      # where the figure goes; the title block is above it
 _EM = {}
 NOTES = []
+EMBED = False        # true while a statement clip draws its supporting figure inside its own scene (record section 41)
 
 
 def note(message):
@@ -406,6 +407,7 @@ class Figure(Scene):
         self.wait(MOTION["hold_s"])
 
     def construct(self):
+        global FIG, ROOM, EMBED, KIND
         if FIG.get("kind") == "profiles":
             self.profiles_scene()
             if NOTES_FILE and NOTES:
@@ -518,11 +520,15 @@ class Figure(Scene):
                 size = 20 if wrap(sub_text, 20, 1728, 2) else 16
             subline = VGroup(*[txt(l, size, look.SUB) for l in lines]).arrange(DOWN, aligned_edge=LEFT, buff=size * 0.45 * U)
             subline.move_to(at_px(96, sub_y), aligned_edge=UP + LEFT)
+        if EMBED:
+            subline, blocks = None, []
         if "subline" in HIDE:
             if subline is None and "hide" in EXPLICIT:
                 note(f'{FIG["id"]}: this clip has no subline, so "hide subline" changed nothing.')
             subline = None
-        title_in = ([] if "kicker" in HIDE else [kicker]) + ([title_words] if len(title_words) else [])
+        title_in = ([] if "kicker" in HIDE or EMBED else [kicker]) + ([title_words] if len(title_words) else [])
+        if EMBED:
+            title_in = []
         if title_in:
             self.play(*[FadeIn(m, shift=DOWN * 0.12) for m in title_in], run_time=MOTION["title_s"], rate_func=SOFT)
         if blocks:
@@ -909,6 +915,25 @@ class Figure(Scene):
                         self.bring_to_back(mark)
                         self.play(GrowFromEdge(mark, LEFT), run_time=STATEMENT["mark_s"], rate_func=EVEN)
             self.play(Create(rule), run_time=STATEMENT["rule_s"], rate_func=EVEN)
+            support = next((f for f in PAGE["figures"] if f["id"] == FIG.get("support")), None)
+            if support:                                         # the finding moves up and shrinks; the figure that backs it builds below (record section 41)
+                self.wait(STATEMENT["hold_s"])
+                sc, top_to = STATEMENT["scale"], STATEMENT["top_to"]
+                block = VGroup(*[m_ for _, m_ in marks], mobs, rule)       # the highlight blocks stay behind the text
+                self.play(block.animate.scale(sc, about_point=at_px(96, top)).shift(UP * (top - top_to) * U),
+                          run_time=STATEMENT["move_s"], rate_func=EVEN)
+                bottom = top_to + (rule_y + 10 - top) * sc
+                cap_text = re.sub(r"\s+", " ", support.get("label") or support.get("title") or "").upper()
+                cap = VGroup(txt("/", 18, look.VERM), txt(cap_text, 18, look.SUB)).arrange(buff=12 * U)
+                cap.move_to(at_px(96, bottom + 40), aligned_edge=LEFT)
+                self.play(FadeIn(cap, shift=RIGHT * 0.06), run_time=STATEMENT["cap_s"], rate_func=EVEN)
+                saved = (FIG, ROOM, KIND)
+                FIG, ROOM, EMBED, KIND = support, {"x0": 96, "y0": int(bottom + 70), "x1": 1824, "y1": 960}, True, "drawing"
+                try:
+                    self.construct()
+                finally:
+                    FIG, ROOM, KIND = saved
+                    EMBED = False
 
         if FIG.get("kind") == "callouts":
             def hold_for(chars):
@@ -1084,11 +1109,11 @@ class Figure(Scene):
         if source.width / U > 1728:
             source = txt(source_text, 14 * 1728 / (source.width / U), look.DIM)
         source.move_to(at_px(1840, 994), aligned_edge=RIGHT)
-        if "source" not in HIDE:
+        if "source" not in HIDE and not EMBED:
             self.play(FadeIn(source, rate_func=EVEN), run_time=0.8)
 
         # ------------------------------------------------------------------ focus: only when the page marks something
-        marked_arrows = [(n, s, m) for n, (s, m) in enumerate(built) if s["kind"] in ("arrow", "guide") and s["dash"]]
+        marked_arrows = [(n, s, m) for n, (s, m) in enumerate(built) if s["kind"] in ("arrow", "guide") and s["dash"]] if not EMBED else []
         if marked_arrows:
             keep = []
             for n, s, m in marked_arrows:
@@ -1123,6 +1148,8 @@ class Figure(Scene):
             self.play(amount.animate.set_value(1), run_time=FOCUS["dim_s"], rate_func=EVEN)
             self.wait(FOCUS["hold_s"])
             self.play(amount.animate.set_value(0), run_time=FOCUS["lift_s"], rate_func=EVEN)
+        if EMBED:
+            return
         self.wait(MOTION["hold_s"])
         for item in EDITS.get("size", []) if KIND == "drawing" and "size" in EXPLICIT else []:
             for w in item["words"]:

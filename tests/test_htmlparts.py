@@ -399,3 +399,21 @@ class Colours(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StatementSupport(unittest.TestCase):
+    def sec(self, figure):
+        return {"heading": "3. Problem", "kicker": "", "flow": [{"type": "callout", "plain": True, "label": "Precise problem statement", "body": "It cannot scale.", "color": "rgb(0, 0, 0)", "figure": figure}]}
+
+    def test_statement_names_the_figure_that_follows_it(self):
+        _, sts = htmlparts.build_callouts(self.sec("Fig. 3.1 — The Coverage Gap"), 2, "SLUDGE", [])
+        drawing = {"id": "figure-03", "label": "Fig. 3.1 — The Coverage Gap", "steps": []}
+        other = {"id": "figure-04", "label": "Fig. 4.1 — Container Diagram", "steps": []}
+        htmlparts.link_statement_support(sts, [other, drawing])
+        self.assertEqual(sts[0]["support"], "figure-03")
+        self.assertNotIn("support_label", sts[0])
+
+    def test_no_figure_after_it_means_no_support(self):
+        _, sts = htmlparts.build_callouts(self.sec(""), 2, "SLUDGE", [])
+        htmlparts.link_statement_support(sts, [{"id": "figure-03", "label": "Fig. 3.1", "steps": []}])
+        self.assertNotIn("support", sts[0])

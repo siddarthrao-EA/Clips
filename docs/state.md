@@ -22,7 +22,7 @@ The Surface's Wi-Fi chip (Marvell, `mwifiex_pcie`) collapsed to about 11 Mbit/s 
 
 ## Standardising the clips by content type (from 2026-10-10, record sections 35 and 36)
 
-Siddarth and Claude go one content type at a time. Done and approved so far: the project intro (section 37), the user profiles as two clips with role icons (sections 38 and 39), the simulation (section 34). All were drawn in a scratch environment; none has been drawn by the Surface yet. Next: user profiles (one clip per person with a role icon, or all in one ending in a board of cards), then statements (call-outs, quotes, the problem statement), numbers, other card sets, tables, charts and timelines, process steps. The proposed closed list is in section 35; navigation, footers and buttons are left out by rule.
+Siddarth and Claude go one content type at a time. Done and approved so far: the project intro (section 37), the user profiles as two clips with role icons (sections 38 and 39), the simulation (section 34). All were drawn in a scratch environment; none has been drawn by the Surface yet. In review: call-outs and statements (section 40) and the statement with its supporting figure (section 41). The rules the source page must follow are in `docs/source-document-structure.md`. Next: numbers, other card sets, tables, charts and timelines, process steps. The proposed closed list is in section 35; navigation, footers and buttons are left out by rule.
 
 ## Open (nothing decided unless it says so)
 
