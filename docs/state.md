@@ -20,6 +20,10 @@ Confirmed by Siddarth on the real Mac and Surface, in Resolve (SLUDGE, 34 clips;
 
 The Surface's Wi-Fi chip (Marvell, `mwifiex_pcie`) collapsed to about 11 Mbit/s on 2026-10-08 and copies crawled. A reboot of the Surface cured it. It may come back. **Check before a long run:** `time (ssh -n surface 'head -c 5000000 /dev/zero' | wc -c)` should take a few seconds; 30 s or more means a reboot (`ssh -t surface 'sudo reboot'`, asks for the Surface's password). Keep the Surface on the open shelf, lid open. If it recurs, the next step is turning Wi-Fi power saving off, which needs `sudo` and Siddarth's go-ahead. Clear files are 100 to 150 MB each; the idea of sending the small lossless master and making the ProRes on the Mac (about 4 times less to copy) was measured and declined: one machine does the work of a clip.
 
+## Standardising the clips by content type (from 2026-10-10, record sections 35 and 36)
+
+Siddarth and Claude go one content type at a time. Done so far: the project intro (built, motion to be confirmed). Next: user profiles (one clip per person with a role icon, or all in one ending in a board of cards), then statements (call-outs, quotes, the problem statement), numbers, other card sets, tables, charts and timelines, process steps. The proposed closed list is in section 35; navigation, footers and buttons are left out by rule.
+
 ## Open (nothing decided unless it says so)
 
 1. **Fixed 2026-10-09 (section 31):** a character no font can draw (an emoji) no longer stops a clip; it is left out and noted.

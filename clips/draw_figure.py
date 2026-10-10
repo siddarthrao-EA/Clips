@@ -7,7 +7,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from manim import (BOLD, DOWN, LEFT, NORMAL, UP, RIGHT, AnimationGroup, Arrow, Circle, Create, DashedLine, DashedVMobject,
                    Ellipse, FadeIn, FadeOut, GrowArrow, GrowFromEdge, LaggedStart, Line, Mobject, Rectangle, RoundedRectangle, Scene, Succession,
-                   Text, ValueTracker, VGroup, VMobject, config, rate_functions)
+                   Text, ValueTracker, VGroup, VMobject, always_redraw, config, rate_functions)
 from svgelements import Path as SvgPath
 from clips import edits as edit_words, htmlparts, look
 
@@ -23,6 +23,8 @@ MOTION = {"title_s": 1.3, "part_s": 1.18, "lag": 0.35, "arrow_s": 0.9, "hold_s":
 LINE_CHART_S = 2.0      # a line chart draws itself in this time (chosen 2026-10-08, to be confirmed on a clip)
 SIM = {"intro_s": 1.0, "light_s": 0.5, "pulse_s": 0.2, "pulse": 1.07, "desc_s": 0.6, "dot_s": 0.1, "bar_s": 0.9, "done_s": 0.2,
        "line_s": 0.3, "line_gap_s": 0.1, "hold_s": 1.5, "clear_s": 0.8}      # the simulation clip as Siddarth approved it on 2026-10-09 ("make the design match that exactly")
+INTRO = {"title_s": 1.3, "grow_s": 0.5, "expansion_s": 0.8, "meta_s": 0.5, "meta_lag": 1.0, "hold_s": 1.2, "move_s": 1.0, "scale": 0.75, "top_to": 90,
+         "panel_s": 0.6, "stat_s": 1.0, "stat_stagger_s": 0.4}      # the project intro clip: first version, to be confirmed on a real clip (record section 36)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
@@ -158,7 +160,133 @@ def wrap(s, px, max_w, max_lines):
 
 
 class Figure(Scene):
+    def intro_scene(self):
+        """The project intro (record section 36): the title, its byline, then the title moves up and the strip of big numbers builds below."""
+        name, expansion, byline, stats = FIG["name"].upper(), FIG["expansion"].upper(), FIG["byline"], FIG["stats"]
+        W_ = 1728
+        top0 = 250
+        # the name in the orange block (decision 1a: the name is highlighted, the expansion stays white)
+        npx = 150
+        nm = base_text(name, npx, look.INK, look.DISPLAY, True)
+        if nm.width / U > W_ - 64:
+            npx = npx * (W_ - 64) / (nm.width / U)
+            nm = base_text(name, npx, look.INK, look.DISPLAY, True)
+        base_n = top0 + npx
+        name_txt = nm.shift(at_px(96, base_n))
+        block = Rectangle(width=(nm.width / U + 32) * U, height=npx * 1.25 * U).set_fill(look.VERM_DARK, opacity=1).set_stroke(width=0)
+        block.move_to(at_px(96 + nm.width / U / 2, base_n - npx * 0.35))
+        hero = VGroup(block, name_txt)
+        last_base = base_n
+        exp_mobs = VGroup()
+        if expansion:
+            epx = 44
+            words = expansion.split()
+            wd = lambda t: base_text(t, epx, look.INK, look.DISPLAY, True).width / U
+            lines = [" ".join(words)]
+            if wd(lines[0]) > W_:                                   # two lines, split where the longer one is shortest
+                cut = min(range(1, len(words)), key=lambda i: max(wd(" ".join(words[:i])), wd(" ".join(words[i:]))))
+                lines = [" ".join(words[:cut]), " ".join(words[cut:])]
+            for n, ln in enumerate(lines):
+                last_base = base_n + 78 + n * epx * 1.3
+                exp_mobs.add(base_text(ln, epx, look.INK, look.DISPLAY, True).shift(at_px(96, last_base)))
+            hero.add(exp_mobs)
+        # the byline: label small above, value below, side by side
+        meta = []
+        mx = 96
+        meta_base = last_base + 78
+        for item in byline:
+            parts = VGroup()
+            if item["label"]:
+                parts.add(base_text(item["label"].upper(), 15, look.DIM).shift(at_px(mx, meta_base)))
+            val = base_text(item["value"], 24, look.INK).shift(at_px(mx, meta_base + 32))
+            parts.add(val)
+            meta.append(parts)
+            mx += max(parts.width / U, 120) + 64
+        hero_bottom = meta_base + 40
+        if meta:
+            hero.add(*meta)
+        # the strip of numbers (positions are final: they are drawn after the hero has moved up)
+        scale, top_to = INTRO["scale"], INTRO["top_to"]
+        dy = top0 - top_to
+        final_bottom = top_to + (hero_bottom - top0) * scale
+        panel_top = final_bottom + 100
+        n_stats = max(len(stats), 1)
+        cw_ = W_ / n_stats
+        panel_h = 300
+        if panel_top + panel_h > 1040:
+            note(f'{FIG["id"]}: the intro does not fit the frame height; the number strip reaches {panel_top + panel_h:.0f} px.')
+        # one size for every number: the biggest that fits the widest
+        spx = 96
+        if stats:
+            widest = max(base_text(st["value"], spx, look.INK, look.DISPLAY, True).width / U for st in stats)
+            spx = min(spx, spx * (cw_ - 64) / widest)
+        panel = RoundedRectangle(corner_radius=16 * U, width=W_ * U, height=panel_h * U).move_to(at_px(96 + W_ / 2, panel_top + panel_h / 2))
+        panel.set_fill("#0a0f0d", opacity=1).set_stroke("#26352f", width=stroke(1))
+        dividers = VGroup(*[Line(at_px(96 + cw_ * k, panel_top + 24), at_px(96 + cw_ * k, panel_top + panel_h - 24)).set_stroke("#26352f", width=stroke(1)) for k in range(1, n_stats)])
+
+        def stat_colour(st):
+            key = look.key_of(st["color"])
+            return look.style_of(GROUPS, key)["edge"] if key != look.NEUTRAL_KEY else look.INK
+
+        def value_text(st, frac):
+            c = st["count"]
+            if frac >= 1 or not c:
+                text = st["value"]
+            else:
+                cur = c["target"] * frac
+                body = f'{cur:,.{c["decimals"]}f}' if c["commas"] else f'{cur:.{c["decimals"]}f}'
+                text = c["prefix"] + body + c["suffix"]
+            return text
+
+        cells = []
+        for k, st in enumerate(stats):
+            x = 96 + cw_ * k + 32
+            tracker = ValueTracker(0)
+            colour = stat_colour(st)
+            base_v = panel_top + 36 + spx
+            if st["count"]:
+                value = always_redraw(lambda st=st, tracker=tracker, x=x, base_v=base_v, colour=colour:
+                                      base_text(value_text(st, tracker.get_value()), spx, colour, look.DISPLAY, True).shift(at_px(x, base_v)))
+            else:
+                value = base_text(st["value"], spx, colour, look.DISPLAY, True).shift(at_px(x, base_v))
+            per = max(int((cw_ - 64) / (20 * 0.6)), 8)
+            label_lines = textwrap.wrap(st["label"].upper(), per)[:3]
+            label = VGroup(*[base_text(ln, 20, look.SUB).shift(at_px(x, base_v + 54 + r * 30)) for r, ln in enumerate(label_lines)])
+            cells.append((tracker, value, label, st))
+        # 1. the name, then its orange block (the house title motion)
+        self.play(FadeIn(name_txt, shift=DOWN * 0.12), run_time=INTRO["title_s"], rate_func=SOFT)
+        self.play(GrowFromEdge(block, LEFT), run_time=INTRO["grow_s"], rate_func=EVEN)
+        self.bring_to_front(name_txt)
+        # 2. the expansion, 3. the byline, one item after another
+        if len(exp_mobs):
+            self.play(FadeIn(exp_mobs, rate_func=EVEN), run_time=INTRO["expansion_s"])
+        if meta:
+            self.play(LaggedStart(*[FadeIn(m, shift=UP * 0.1) for m in meta], lag_ratio=INTRO["meta_lag"]),
+                      run_time=INTRO["meta_s"] * len(meta), rate_func=rate_functions.linear)
+        self.wait(INTRO["hold_s"])
+        # 4. the title moves up
+        self.play(hero.animate.scale(scale, about_point=at_px(96, top0)).shift(UP * dy * U), run_time=INTRO["move_s"], rate_func=EVEN)
+        # 5. the strip of numbers: the panel, then each number counts up
+        if stats:
+            self.play(FadeIn(panel), FadeIn(dividers), run_time=INTRO["panel_s"], rate_func=EVEN)
+            anims = []
+            for tracker, value, label, st in cells:
+                if st["count"]:
+                    self.add(value)
+                    anims.append(AnimationGroup(FadeIn(label), tracker.animate(rate_func=rate_functions.ease_out_cubic).set_value(1)))
+                else:
+                    anims.append(AnimationGroup(FadeIn(label), FadeIn(value)))
+            run = INTRO["stat_s"] + INTRO["stat_stagger_s"] * (len(cells) - 1)
+            self.play(LaggedStart(*anims, lag_ratio=INTRO["stat_stagger_s"] / INTRO["stat_s"]), run_time=run, rate_func=rate_functions.linear)
+        self.wait(MOTION["hold_s"])
+
     def construct(self):
+        if FIG.get("kind") == "intro":
+            self.intro_scene()
+            if NOTES_FILE and NOTES:
+                with open(NOTES_FILE, "a", encoding="utf-8") as f:
+                    f.write("\n".join(NOTES) + "\n")
+            return
         x0, y0, w, h = FIG["viewbox"]
         room_w, room_h = ROOM["x1"] - ROOM["x0"], ROOM["y1"] - ROOM["y0"]
         k = min(room_w / w, room_h / h)                         # screen pixels per figure unit

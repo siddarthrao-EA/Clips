@@ -67,6 +67,43 @@
     return {heading: head ? textOf(head) : '', emphasis: emphasisOf(head), label, lead};
   };
 
+  // The project intro (decision record section 36): the page's own title (name and expansion), its byline items and its first strip of
+  // big numbers, read from the first visible h1 and the header around it. Nothing is invented.
+  let intro = null, heroStatParent = null;
+  const h1 = [...document.querySelectorAll('h1')].find(h => shown(h) && !skipped(h));
+  if (h1) {
+    const root = h1.closest('header') || h1.parentElement;
+    const em = h1.querySelector('em, i');
+    const clean = t => norm(t).replace(/^[\u2014\u2013-]\s*/, '');
+    const whole = textOf(h1);
+    let name = '', expansion = '';
+    if (em) {
+      expansion = clean(textOf(em));
+      name = norm(whole.split(norm(textOf(em)))[0]).replace(/[\u2014\u2013-]\s*$/, '').trim() || whole;
+    } else {
+      const m = whole.split(/\s[\u2014\u2013]\s|:\s/);
+      name = m[0]; expansion = m.slice(1).join(' ');
+    }
+    // the strip of big numbers: a parent whose children each hold a short value with a digit and a longer label
+    let stats = [];
+    root.querySelectorAll('*').forEach(par => {
+      if (stats.length || !shown(par)) return;
+      const cells = [...par.children].filter(shown);
+      if (cells.length < 2 || cells.length > 8) return;
+      const parts = cells.map(c => blocksOf(c));
+      if (!parts.every(b => b.length === 2 && b[0].text.length <= 16 && /\d/.test(b[0].text) && b[1].text.length >= 3)) return;
+      stats = cells.map((c, i) => { const v = c.querySelector('*') && [...c.querySelectorAll('*')].find(e => hasDirectText(e) && textOf(e) === parts[i][0].text);
+        return {value: parts[i][0].text, label: parts[i][1].text, color: getComputedStyle(v || c).color}; });
+      heroStatParent = par;
+    });
+    // the byline: the items of an element whose class says byline, meta or credit
+    const by = [...root.querySelectorAll('*')].find(e => shown(e) && /byline|meta|credit|author/i.test(e.className || '') && e.children.length >= 1 && !e.contains(h1));
+    const byline = by ? [...by.children].filter(shown).map(c => textOf(c)).filter(Boolean).map(t => { const i = t.indexOf(':'); return i > 0 && i < 24 ? {label: norm(t.slice(0, i)), value: norm(t.slice(i + 1))} : {label: '', value: t}; }) : [];
+    if (whole.length >= 3 && (stats.length >= 2 || byline.length >= 1)) {
+      intro = {title: whole, name, expansion, byline, stats};
+    } else { heroStatParent = null; }
+  }
+
   // card grids
   const MODIFIER = /^(reveal|visible|active|selected|is-|has-)/;
   const sig = e => e.tagName + '.' + ([...e.classList].find(c => !MODIFIER.test(c)) || '');
@@ -79,7 +116,7 @@
   };
   const candidates = [];
   document.querySelectorAll('body *').forEach(parent => {
-    if (!shown(parent) || skipped(parent) || parent.closest('table')) return;
+    if (!shown(parent) || skipped(parent) || parent.closest('table') || (heroStatParent && parent === heroStatParent)) return;
     const force = parent.getAttribute('data-clip') === 'cards';
     const groups = {};
     for (const c of parent.children) {
@@ -138,5 +175,5 @@
       stages: [...box.querySelectorAll('.sim-stage')].map(st => ({name: norm((st.querySelector('.stage-name') || {}).textContent), owner: norm((st.querySelector('.stage-owner') || {}).textContent)})),
       scenarios: data});
   });
-  return {title: document.title, tables, cards, diagrams, simulations};
+  return {title: document.title, tables, cards, diagrams, simulations, intro};
 }

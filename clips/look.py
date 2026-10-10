@@ -72,6 +72,10 @@ def group_keys(figure):
         for card in figure["cards"]:
             yield card["key"]
         return
+    if figure.get("kind") == "intro":
+        for stat in figure["stats"]:
+            yield key_of(stat["color"])
+        return
     for step in figure["steps"]:
         kind = step["kind"]
         if kind == "box":

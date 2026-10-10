@@ -330,6 +330,31 @@ def build_simulation(sim, index, page_title, notes):
             "summary": f"{len(scenarios)} scenarios, {len(stages)} stages, {min(len(s['lines']) for s in scenarios)} to {max(len(s['lines']) for s in scenarios)} output lines each"}
 
 
+# ------------------------------------------------------------------ project intro
+
+COUNT = re.compile(r"^(\D*)(\d[\d,]*(?:\.\d+)?)(\D*)$")
+
+
+def build_intro(intro, page_title, notes):
+    """A figure dict for the project intro (the page's title, byline and first strip of big numbers), or None."""
+    name, expansion = intro.get("name", ""), intro.get("expansion", "")
+    if not intro.get("title") or not name:
+        return None
+    stats = []
+    for st in intro.get("stats", []):
+        found = COUNT.match(st["value"])
+        count = None
+        if found:                                                  # a simple number counts up; a range such as 3.1k-8.2k just appears
+            digits = found.group(2)
+            count = {"prefix": found.group(1), "suffix": found.group(3), "target": float(digits.replace(",", "")),
+                     "decimals": len(digits.split(".")[1]) if "." in digits else 0, "commas": "," in digits}
+        stats.append({"value": st["value"], "label": st["label"], "color": look.parse_colour(st.get("color", ""))[0], "count": count})
+    return {"id": "intro-01", "kind": "intro", "label": "", "title": intro["title"], "caption": "", "emphasis": [], "section": page_title,
+            "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "name": name, "expansion": expansion,
+            "byline": intro.get("byline", []), "stats": stats,
+            "summary": f'title "{name}"' + (f", {len(intro.get('byline', []))} byline items" if intro.get("byline") else "") + (f", {len(stats)} numbers" if stats else "")}
+
+
 # ------------------------------------------------------------------ the page
 
 def build(parts, notes):
@@ -342,6 +367,10 @@ def build(parts, notes):
             figures.append(fig)
     for n, table in enumerate(parts.get("tables", []), 1):
         figures.extend(build_table(table, n, page_title, notes))
+    if parts.get("intro"):
+        fig = build_intro(parts["intro"], page_title, notes)
+        if fig:
+            figures.append(fig)
     for n, sim in enumerate(parts.get("simulations", []), 1):
         fig = build_simulation(sim, n, page_title, notes)
         if fig:

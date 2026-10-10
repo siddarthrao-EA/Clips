@@ -205,6 +205,32 @@ class Simulation(unittest.TestCase):
         self.assertEqual(pages.file_name(1, fig), "page01_sim01_08-simulation")
 
 
+class Intro(unittest.TestCase):
+    def hero(self):
+        return {"title": "SLUDGE \u2014 System for Locating Unseen Disclosures", "name": "SLUDGE", "expansion": "System for Locating Unseen Disclosures",
+                "byline": [{"label": "Client", "value": "Old Street Mutual"}],
+                "stats": [{"value": "2%", "label": "Interactions", "color": "rgb(176, 112, 16)"}, {"value": "340,000", "label": "Members", "color": "rgb(10, 107, 82)"},
+                          {"value": "\u00a33.1k\u20138.2k", "label": "Running cost", "color": "rgb(176, 56, 32)"}]}
+
+    def test_title_byline_and_numbers(self):
+        fig = htmlparts.build_intro(self.hero(), "SLUDGE", [])
+        self.assertEqual((fig["kind"], fig["id"], fig["name"]), ("intro", "intro-01", "SLUDGE"))
+        self.assertEqual(fig["stats"][0]["count"], {"prefix": "", "suffix": "%", "target": 2.0, "decimals": 0, "commas": False})
+        self.assertEqual(fig["stats"][1]["count"], {"prefix": "", "suffix": "", "target": 340000.0, "decimals": 0, "commas": True})
+        self.assertIsNone(fig["stats"][2]["count"])                          # a range does not count up, it appears
+        self.assertEqual(fig["stats"][0]["color"], "#b07010")
+        self.assertEqual(pages.file_name(1, fig), "page01_intro01_sludge")
+        self.assertEqual(fig["summary"], 'title "SLUDGE", 1 byline items, 3 numbers')
+
+    def test_no_name_no_intro(self):
+        self.assertIsNone(htmlparts.build_intro(dict(self.hero(), name=""), "P", []))
+
+    def test_colour_groups_of_the_numbers(self):
+        fig = htmlparts.build_intro(self.hero(), "SLUDGE", [])
+        keys = list(look.group_keys(fig))
+        self.assertEqual(keys, ["#b07010", "#0a6b52", "#b03820"])
+
+
 class Defaults(unittest.TestCase):
     def test_the_defaults_file_is_read(self):
         d, problems = edits.load_defaults()
