@@ -101,6 +101,23 @@ def find_phrase(words, phrase):
     return found
 
 
+# The problem part of a statement (decision record section 40, Siddarth's rule: in the precise problem statement of SLUDGE the highlight is
+# "structurally cannot scale"): the first "cannot" phrase, with an adverb before it and the verb after it. Only if there is none, the first
+# "unable to", "fails to" or "no way to" phrase.
+_ADVERB = r"(?:(?!(?:family|supply|reply|apply|assembly|only|early|daily|likely|italy)\b)[A-Za-z]{4,}ly\s+)?"
+_CANNOT = re.compile(r"\b(" + _ADVERB + r"(?:cannot|can't|can\u2019t|can not)\s+[A-Za-z]+)", re.I)
+_OTHER = re.compile(r"\b(" + _ADVERB + r"(?:unable to|fails? to|no way to)\s+[A-Za-z]+)", re.I)
+
+
+def problem_phrase(text):
+    """The words of `text` that name the problem (see above), or None."""
+    for pattern in (_CANNOT, _OTHER):
+        found = pattern.search(text or "")
+        if found:
+            return found.group(1)
+    return None
+
+
 def size_delta(edits, text, label=False):
     """Pixels to add to this text (0 if no size edit names it); label=True for a loose label of a drawing (`size +1 labels`)."""
     key = " ".join(text.split()).lower()

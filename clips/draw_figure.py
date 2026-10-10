@@ -27,6 +27,8 @@ INTRO = {"title_s": 1.3, "grow_s": 0.5, "expansion_s": 0.8, "hold_s": 1.2, "move
          "panel_s": 0.6, "stat_s": 1.0, "stat_stagger_s": 0.4}      # the project intro clip as Siddarth approved it on 2026-10-10, without the byline (record section 36)
 PROFILES = {"title_s": 1.3, "grow_s": 0.5, "icon_s": 0.5, "head_s": 0.4, "row_s": 0.5, "flag_s": 0.4, "hold_s": 1.2, "mini_s": 0.5,
             "board_s": 0.9, "board_lag": 0.12}      # profile clips as Siddarth approved them on 2026-10-10 (record sections 38 and 39)
+CALLOUTS = {"badge_s": 0.5, "head_s": 0.4, "label_s": 0.4, "line_s": 0.5, "hold_base_s": 1.5, "hold_per_char_s": 0.01, "out_s": 0.5, "arrow_s": 0.6}
+STATEMENT = {"line_s": 0.7, "mark_s": 0.4, "rule_s": 0.35}      # call-out and statement clips: first version, to be confirmed on a real clip (record section 40)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
@@ -437,7 +439,7 @@ class Figure(Scene):
 
         # ------------------------------------------------------------------ title block
         label, caption = FIG.get("label", ""), FIG.get("title", "")
-        html_part = FIG.get("kind") in ("cards", "table", "simulation")
+        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "intro")
         if html_part:                                           # card grid or table: heading is the title, the section label the kicker, the lead the subline
             title_text, sub_text = caption or label, FIG.get("caption", "")
             code = label.upper()[:44] if caption and label else ""
@@ -455,18 +457,19 @@ class Figure(Scene):
         norm = lambda s: re.sub(r"\W", "", s).lower()
         wanted = {norm(e) for e in FIG.get("emphasis", [])}
         marked = [i for i, wd in enumerate(words) if norm(wd) in wanted] or ([len(words) - 1] if words else [])
-        if EDITS.get("highlight"):
-            found = edit_words.find_phrase(words, EDITS["highlight"])
+        phrase_ = EDITS.get("highlight") or FIG.get("highlight")
+        if phrase_ and FIG.get("kind") != "statement":
+            found = edit_words.find_phrase(words, phrase_)
             if found:
                 marked = found
-            else:
+            elif EDITS.get("highlight"):
                 note(f'{FIG["id"]}: the words "{EDITS["highlight"]}" are not in the headline "{title_text}"; the highlight stays as it was.')
         title_words, blocks, subline, rects = VGroup(), [], None, []
         sub_y = 222
         if words:
             room = 1728                                          # the title keeps its own width, whatever fill does to the drawing
             layout = None
-            for px, max_lines in ((64, 1), (56, 1), (48, 1), (56, 2), (48, 2), (42, 2), (38, 2)):
+            for px, max_lines in ((64, 1), (56, 1), (48, 1), (56, 2), (48, 2), (42, 2), (38, 2), (34, 2), (30, 2)):
                 widths = [base_text(wd, px, look.INK, look.DISPLAY, True).width / U for wd in words]
                 gap, lines, cur, cur_w = px * 0.34, [], [], 0
                 for i, wd_w in enumerate(widths):
@@ -837,6 +840,151 @@ class Figure(Scene):
                     clear = [FadeOut(shown_lines), FadeOut(desc), FadeOut(timing_mobs), FadeOut(fills)]
                     clear += [sm["dot"].animate.set_fill(opacity=0).set_stroke(TRACK) for sm in stage_mobs]
                     self.play(*clear, run_time=SIM["clear_s"], rate_func=EVEN)
+
+        # ------------------------------------------------------------------ call-outs and a statement (record section 40)
+        if FIG.get("kind") in ("callouts", "statement"):
+            MINT_ = look.SLOTS[0]["edge"]
+            CW = 0.6
+
+            def edge_of_person(person, fallback=None):
+                st = look.style_of(GROUPS, person["key"]) if person else look.NEUTRAL
+                return st["edge"] if st is not look.NEUTRAL else (fallback or look.INK)
+
+            def wrap_lines(text, per):
+                return textwrap.wrap(text, max(per, 20)) or [""]
+
+            def badge(person, cx, cy, d):
+                edge = edge_of_person(person)
+                circ = Circle(radius=d / 2 * U).move_to(at_px(cx, cy)).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(3))
+                path = icons.icon_path(person.get("icon"))
+                if path:
+                    ic = SVGMobject(path).set_fill(edge, opacity=1).set_stroke(width=0).scale_to_fit_height(d * 0.56 * U).move_to(circ.get_center())
+                else:
+                    ic = txt(person["initials"], d * 0.34, edge, look.DISPLAY, True).move_to(circ.get_center())
+                return VGroup(circ, ic), edge
+
+            def name_and_chip(person, x, y_name, edge, name_px=40, chip_px=22):
+                nm = base_text(person["name"].upper(), name_px, look.INK, look.DISPLAY, True).shift(at_px(x, y_name))
+                chip_t = txt(person["role"].upper(), chip_px, edge, look.MONO, True)
+                chip_t.move_to(at_px(x + chip_t.width / U / 2 + 14, y_name + 40))
+                chip = RoundedRectangle(corner_radius=14 * U, width=(chip_t.width / U + 28) * U, height=(chip_px + 14) * U).move_to(chip_t.get_center()).set_fill(opacity=0).set_stroke(edge, width=stroke(1.5))
+                return VGroup(nm, chip_t, chip)
+
+        if FIG.get("kind") == "statement":
+            text = FIG["text"]
+            px, lead = 40, 60
+            per = int(1560 / (px * CW))
+            lines = wrap_lines(text, per)
+            while len(lines) * lead > 560 and px > 30:
+                px, lead = px - 2, lead - 3
+                per = int(1560 / (px * CW))
+                lines = wrap_lines(text, per)
+            if len(lines) * lead > 560:
+                note(f'{FIG["id"]}: the statement is long; it runs {len(lines) * lead - 560:.0f} px past the room even at {px} px.')
+            if px < 40:
+                note(f'{FIG["id"]}: the statement is drawn at {px} px (not 40) so that it fits.')
+            top = max(330, 330 + (560 - len(lines) * lead) / 2 - 20)
+            phrase = FIG.get("highlight")
+            span, pos, mobs, marks, offsets = None, 0, VGroup(), [], []
+            if phrase and phrase.lower() in text.lower():
+                a = text.lower().index(phrase.lower())
+                span = (a, a + len(phrase))
+            for r, ln in enumerate(lines):
+                start = text.index(ln, pos)
+                pos = start + len(ln)
+                base = top + px + r * lead
+                mobs.add(base_text(ln, px, look.INK).shift(at_px(96, base)))
+                if span and span[0] < pos and span[1] > start:
+                    c0, c1 = max(span[0], start) - start, min(span[1], pos) - start
+                    mark = Rectangle(width=((c1 - c0) * px * CW + 14) * U, height=px * 1.3 * U).set_fill(look.VERM_DARK, opacity=1).set_stroke(width=0)
+                    mark.move_to(at_px(96 + c0 * px * CW + (c1 - c0) * px * CW / 2, base - px * 0.32))
+                    marks.append((r, mark))
+            rule_y = top + len(lines) * lead + 36
+            rule = Line(at_px(96, rule_y), at_px(96 + 180, rule_y)).set_stroke(look.VERM, width=stroke(6))
+            for r, ln_mob in enumerate(mobs):
+                self.play(FadeIn(ln_mob, shift=UP * 0.06), run_time=STATEMENT["line_s"], rate_func=EVEN)
+                for rr, mark in marks:
+                    if rr == r:
+                        self.add(mark)
+                        self.bring_to_back(mark)
+                        self.play(GrowFromEdge(mark, LEFT), run_time=STATEMENT["mark_s"], rate_func=EVEN)
+            self.play(Create(rule), run_time=STATEMENT["rule_s"], rate_func=EVEN)
+
+        if FIG.get("kind") == "callouts":
+            def hold_for(chars):
+                return CALLOUTS["hold_base_s"] + CALLOUTS["hold_per_char_s"] * chars
+            for beat in FIG["beats"]:
+                person = beat.get("person")
+                shown_ = VGroup()
+                if person:
+                    bdg, edge = badge(person, 96 + 75, 395, 150)
+                    head = name_and_chip(person, 96 + 150 + 36, 385, edge)
+                    self.play(GrowFromCenter(bdg), run_time=CALLOUTS["badge_s"], rate_func=EVEN)
+                    self.play(FadeIn(head, shift=RIGHT * 0.08), run_time=CALLOUTS["head_s"], rate_func=EVEN)
+                    shown_.add(bdg, head)
+                    label_y, text_y = 560, 620
+                else:
+                    edge = look.style_of(GROUPS, look.key_of(beat["color"]))["edge"] if look.is_colourful(beat["color"]) else look.INK
+                    label_y, text_y = 400, 470
+                label = base_text(beat["label"].upper(), 24, edge, look.MONO, True).shift(at_px(96, label_y))
+                self.play(FadeIn(label, shift=RIGHT * 0.06), run_time=CALLOUTS["label_s"], rate_func=EVEN)
+                shown_.add(label)
+                tpx, lead = 34, 50
+                lines = wrap_lines(beat["text"], int(1560 / (tpx * CW)))
+                while len(lines) * lead + text_y > 980 and tpx > 28:
+                    tpx, lead = tpx - 2, lead - 3
+                    lines = wrap_lines(beat["text"], int(1560 / (tpx * CW)))
+                if len(lines) * lead + text_y > 980:
+                    note(f'{FIG["id"]}: the call-out "{beat["label"][:40]}" runs past the frame even at {tpx} px.')
+                for r, ln in enumerate(lines):
+                    row = base_text(ln, tpx, look.INK).shift(at_px(96, text_y + r * lead))
+                    shown_.add(row)
+                    self.play(FadeIn(row, shift=UP * 0.05), run_time=CALLOUTS["line_s"], rate_func=EVEN)
+                last_item = beat is FIG["beats"][-1] and not FIG.get("thread")
+                self.wait(0.6 if last_item else hold_for(len(beat["text"])))
+                if not last_item:
+                    self.play(FadeOut(shown_), run_time=CALLOUTS["out_s"], rate_func=EVEN)
+            th = FIG.get("thread")
+            if th:                                                    # the closing paragraph: the people it names, joined by an arrow, then its bold sentence
+                shown_ = VGroup()
+                ppl = th.get("people", [])
+                x_cursor = 96
+                made = []
+                for person in ppl:
+                    nm = base_text(person["name"].upper(), 26, look.INK, look.DISPLAY, True)
+                    w_name = nm.width / U
+                    cx = x_cursor + max(60, w_name / 2)
+                    bdg, edge = badge(person, cx, 380, 120)
+                    nm.shift(at_px(cx - w_name / 2, 480))
+                    made.append((cx, VGroup(bdg, nm)))
+                    x_cursor = cx + max(60, w_name / 2) + 150
+                for i, (cx, b_) in enumerate(made):
+                    self.play(GrowFromCenter(b_), run_time=CALLOUTS["badge_s"], rate_func=EVEN)
+                    shown_.add(b_)
+                    if i < len(made) - 1:
+                        nx = made[i + 1][0]
+                        a_ = Arrow(at_px(cx + 60 + 20, 380), at_px(nx - 60 - 20, 380), buff=0, color=look.SOFT_LINE, stroke_width=stroke(3),
+                                   tip_length=14 * U, max_tip_length_to_length_ratio=1, max_stroke_width_to_length_ratio=1000)
+                        self.play(GrowArrow(a_), run_time=CALLOUTS["arrow_s"], rate_func=EVEN)
+                        shown_.add(a_)
+                y0 = 560 if ppl else 400
+                if th["label"]:
+                    lab = base_text(th["label"].upper(), 24, look.VERM, look.MONO, True).shift(at_px(96, y0))
+                    self.play(FadeIn(lab, shift=RIGHT * 0.06), run_time=CALLOUTS["label_s"], rate_func=EVEN)
+                    shown_.add(lab)
+                hpx = 40
+                hl = wrap_lines(th["headline"].upper(), int(1560 / (hpx * 0.92)))
+                for r, ln in enumerate(hl):
+                    row = base_text(ln, hpx, look.INK, look.DISPLAY, True).shift(at_px(96, y0 + 66 + r * 54))
+                    shown_.add(row)
+                    self.play(FadeIn(row, shift=UP * 0.05), run_time=CALLOUTS["line_s"], rate_func=EVEN)
+                y1 = y0 + 66 + len(hl) * 54 + 20
+                if th["text"]:
+                    for r, ln in enumerate(wrap_lines(th["text"], int(1560 / (30 * CW)))):
+                        row = base_text(ln, 30, look.SUB).shift(at_px(96, y1 + 30 + r * 44))
+                        shown_.add(row)
+                        self.play(FadeIn(row, shift=UP * 0.05), run_time=CALLOUTS["line_s"], rate_func=EVEN)
+                self.wait(0.6)
 
         steps, i = FIG["steps"], 0
         while i < len(steps):

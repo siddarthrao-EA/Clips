@@ -298,6 +298,70 @@ class Defaults(unittest.TestCase):
         self.assertEqual(d["hide"], ["kicker"])                 # the defaults themselves are not changed
 
 
+def section_flow():
+    c = lambda label, body, plain=False: {"type": "callout", "plain": plain, "label": label, "body": body, "color": "rgb(176, 56, 32)"}
+    return {"heading": "03 Problem Statement", "kicker": 'Not "no compliance function." A function that can\'t see 98%.', "flow": [
+        {"type": "para", "text": "x", "strong": "unmeasured", "before": "the rest is", "after": "."},
+        c("Failure 1 \u2014 Disclosure evaporates", "Dr. Grace Underwood tells one agent something once."),
+        c("Failure 2 \u2014 Nothing is disclosed", "Percy Vere will never say he is struggling."),
+        {"type": "para", "text": "A fourth thread runs above all three: the trust chain ends in nobody knowing. Lord Overdraft trusts Vetter's summary.",
+         "strong": "the trust chain ends in nobody knowing.", "before": "A fourth thread runs above all three:", "after": "Lord Overdraft trusts Vetter's summary."},
+        c("Precise problem statement", "The firm has no way to evidence fair treatment because QA structurally cannot scale past a fraction.", plain=True)]}
+
+
+class Callouts(unittest.TestCase):
+    def people_fig(self):
+        return {"kind": "profiles", "people": [
+            {"name": "Dr. Grace Underwood, 44", "role": "Health", "icon": "first-aid-kit", "initials": "GU", "key": "#e8a090"},
+            {"name": "Percy Vere, 71", "role": "Resilience", "icon": "eye", "initials": "PV", "key": "#e8c870"},
+            {"name": "Lord Overdraft", "role": "Chairman", "icon": "bank", "initials": "O", "key": "#e8c870"},
+            {"name": "Miranda Vetter", "role": "Compliance", "icon": "shield-check", "initials": "MV", "key": "#80c8b0"}]}
+
+    def test_beats_a_closing_paragraph_and_a_statement(self):
+        fig, statements = htmlparts.build_callouts(section_flow(), 1, "SLUDGE", [])
+        self.assertEqual((fig["kind"], fig["id"], len(fig["beats"])), ("callouts", "callouts-01", 2))
+        self.assertEqual(fig["highlight"], "can't see")                                 # the problem part of the opening line
+        self.assertEqual(fig["thread"]["label"], "A fourth thread runs above all three")
+        self.assertEqual(fig["thread"]["headline"], "the trust chain ends in nobody knowing.")
+        self.assertEqual(len(statements), 1)
+        self.assertEqual((statements[0]["kind"], statements[0]["highlight"]), ("statement", "structurally cannot scale"))
+        self.assertEqual(pages.file_name(1, dict(fig, file=None)), "page01_callouts01_03-problem-statement")
+        self.assertEqual(pages.file_name(1, statements[0]), "page01_statement01_precise-problem-statement")
+
+    def test_people_are_found_by_name(self):
+        fig, _ = htmlparts.build_callouts(section_flow(), 1, "SLUDGE", [])
+        htmlparts.link_callout_people([self.people_fig(), fig])
+        self.assertEqual([b["person"]["name"] for b in fig["beats"]], ["Dr. Grace Underwood, 44", "Percy Vere, 71"])
+        self.assertEqual([p["name"] for p in fig["thread"]["people"]], ["Lord Overdraft", "Miranda Vetter"])      # in the order the paragraph names them
+        self.assertEqual(list(look.group_keys(fig))[:2], ["#e8a090", "#e8c870"])
+
+    def test_one_call_out_alone_is_a_statement(self):
+        sec = {"heading": "13 Roadmap", "kicker": "k", "flow": [{"type": "callout", "plain": False, "label": "Delivery note", "body": "The QA tool never goes offline.", "color": "rgb(0,0,0)"}]}
+        fig, statements = htmlparts.build_callouts(sec, 6, "P", [])
+        self.assertIsNone(fig)
+        self.assertEqual([s["kind"] for s in statements], ["statement"])
+        self.assertIsNone(statements[0]["highlight"])                                   # not a problem statement: nothing is highlighted
+
+
+class ProblemPhrase(unittest.TestCase):
+    def test_the_precise_problem_statement_of_sludge(self):
+        text = ("Old Street Mutual has no way to evidence fair treatment across the full customer base, because its only detection mechanism \u2014 "
+                "human QA sampling \u2014 structurally cannot scale past a small fraction of interactions, and structurally cannot connect a signal.")
+        self.assertEqual(edits.problem_phrase(text), "structurally cannot scale")      # the first "cannot", not "no way to" which comes earlier
+
+    def test_other_forms(self):
+        self.assertEqual(edits.problem_phrase("A compliance function that can't see 98% of what it owns"), "can't see")
+        self.assertEqual(edits.problem_phrase("A compliance function that can\u2019t see 98%"), "can\u2019t see")
+        self.assertEqual(edits.problem_phrase("The firm is unable to prove it."), "unable to prove")
+        self.assertEqual(edits.problem_phrase("A family cannot decide."), "cannot decide")        # "family" is not an adverb
+        self.assertIsNone(edits.problem_phrase("Everything works well."))
+        self.assertIsNone(edits.problem_phrase("The QA Sampling Tool never goes offline."))     # "never" is not a problem here
+
+    def test_the_phrase_is_found_in_the_headline_words(self):
+        words = "A COMPLIANCE FUNCTION THAT CAN'T SEE 98% OF WHAT IT'S ACCOUNTABLE FOR.".split()
+        self.assertEqual(edits.find_phrase(words, edits.problem_phrase(" ".join(words))), [4, 5])
+
+
 class RestyleTable(unittest.TestCase):
     def table(self, rows):
         return htmlparts.build_table(table(rows, cols=4), 1, "P", [])[0]

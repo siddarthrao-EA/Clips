@@ -7,7 +7,7 @@
   const norm = s => (s || '').replace(/\s+/g, ' ').trim();
   const px = v => parseFloat(v) || 0;
   const shown = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.display !== 'none' && c.visibility !== 'hidden'; };
-  const NOT_PARTS = 'nav, footer, script, style, noscript, button, svg, .sim-box, [data-clip="skip"]';     // .sim-box: a scripted simulation, read below
+  const NOT_PARTS = 'nav, footer, script, style, noscript, button, svg, .sim-box, .callout, [data-clip="skip"]';     // .sim-box: a scripted simulation, read below
   const skipped = e => !!e.closest(NOT_PARTS);
   const hasDirectText = n => [...n.childNodes].some(c => c.nodeType === 3 && c.textContent.trim());
   const textOf = n => {
@@ -101,6 +101,35 @@
     } else { heroStatParent = null; }
   }
 
+  // Call-outs (decision record section 40): boxes with a label and a body (class "callout", a colour class for the failures, quotes and the like, no colour class
+  // for the section's key statement) and the paragraphs around them, in page order, per section. Python makes the clips.
+  const calloutSections = [];
+  document.querySelectorAll('section').forEach(sec => {
+    if (!shown(sec) || sec.closest('[data-clip="skip"]')) return;
+    const flow = [];
+    sec.querySelectorAll('.callout, .body-text').forEach(e => {
+      if (!shown(e) || e.closest('.sim-box') || e.closest('[data-clip="skip"]')) return;
+      if (e.classList.contains('callout')) {
+        const lab = e.querySelector('[class*="label"]'), body = e.querySelector('[class*="body"]');
+        if (!lab || !body) return;
+        const mods = [...e.classList].filter(c => c !== 'callout');
+        flow.push({type: 'callout', plain: mods.length === 0, label: textOf(lab), body: textOf(body), color: getComputedStyle(lab).color});
+      } else {
+        const strong = e.querySelector('strong, b');
+        let before = '', after = '', seen = false;
+        for (const n of e.childNodes) {
+          if (n === strong) { seen = true; continue; }
+          const t = n.nodeType === 3 ? n.textContent : (n.nodeType === 1 ? textOf(n) : '');
+          if (seen) after += ' ' + t; else before += ' ' + t;
+        }
+        flow.push({type: 'para', text: textOf(e), strong: strong ? textOf(strong) : '', before: norm(before), after: norm(after)});
+      }
+    });
+    if (!flow.some(f => f.type === 'callout')) return;
+    const head = sec.querySelector('h2, h3'), kick = sec.querySelector('.section-kicker');
+    calloutSections.push({heading: head ? textOf(head) : '', kicker: kick ? textOf(kick) : '', flow});
+  });
+
   // card grids
   const MODIFIER = /^(reveal|visible|active|selected|is-|has-)/;
   const sig = e => e.tagName + '.' + ([...e.classList].find(c => !MODIFIER.test(c)) || '');
@@ -191,5 +220,5 @@
       stages: [...box.querySelectorAll('.sim-stage')].map(st => ({name: norm((st.querySelector('.stage-name') || {}).textContent), owner: norm((st.querySelector('.stage-owner') || {}).textContent)})),
       scenarios: data});
   });
-  return {title: document.title, tables, cards, diagrams, simulations, intro};
+  return {title: document.title, tables, cards, diagrams, simulations, intro, callouts: calloutSections};
 }

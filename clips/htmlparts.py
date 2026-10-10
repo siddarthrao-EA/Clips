@@ -6,7 +6,7 @@ draw_figure.py can draw, with their layout worked out here in screen pixels (192
 Every word comes from the page; nothing is shortened (decision record section 16)."""
 import re
 
-from . import icons, look
+from . import edits as edit_words, icons, look
 
 ROOM = {"x0": 96, "y0": 300, "x1": 1824, "y1": 960}          # where a part goes; the title block is above it
 SHORT = 70                                                      # a line longer than this is a paragraph, not a card line
@@ -379,6 +379,86 @@ def link_profile_colours(figures, drawings):
                     break
 
 
+# ------------------------------------------------------------------ call-outs and statements
+
+NOT_NAMES = TITLES | {"the", "and", "for", "with", "from", "that", "this", "has", "was", "his", "her"}
+
+
+def _tokens(text):
+    return {w.lower() for w in re.findall(r"[A-Za-z][A-Za-z'-]+", text or "")} - NOT_NAMES
+
+
+def _person_card(person):
+    return {k: person[k] for k in ("name", "role", "icon", "initials", "key")}
+
+
+def build_callouts(sec, index, page_title, notes):
+    """(callouts figure or None, [statement figures]) for one section: its coloured call-outs become the beats of one clip (with a final beat for a
+    paragraph that follows them and has a bold sentence), its one plain call-out is a statement clip of its own."""
+    heading = re.sub(r"^\s*\d+\s*[.\u00b7:\-\u2014\u2013]?\s*", "", sec.get("heading", "")).strip()
+    flow = sec["flow"]
+    coloured = [f for f in flow if f["type"] == "callout" and not f["plain"]]
+    plain = [f for f in flow if f["type"] == "callout" and f["plain"]]
+    fig = None
+    if len(coloured) == 1:                                       # one call-out alone is a statement, not a clip of beats
+        plain = [dict(coloured[0], plain=True)] + plain
+        coloured = []
+    if coloured:
+        last = max(i for i, f in enumerate(flow) if f is coloured[-1])
+        thread = None
+        for f in flow[last + 1:]:
+            if f["type"] == "callout":
+                break
+            if f["type"] == "para" and f.get("strong"):
+                thread = {"label": f["before"].rstrip(": ").strip(), "headline": f["strong"], "text": f["after"], "text_all": f["text"]}
+                break
+        beats = [{"label": c["label"], "text": c["body"], "color": look.parse_colour(c["color"])[0], "text_all": c["label"] + " " + c["body"]} for c in coloured]
+        title = sec.get("kicker", "") or heading
+        fig = {"id": f"callouts-{index:02d}", "kind": "callouts", "label": sec.get("heading", ""), "title": title, "caption": "", "emphasis": [],
+               "section": page_title, "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "beats": beats, "thread": thread,
+               "highlight": edit_words.problem_phrase(title),
+               "summary": f"{len(beats)} call-outs" + (", 1 closing paragraph" if thread else "")}
+    statements = []
+    for n, c in enumerate(plain, 1):
+        statements.append({"id": f"statement-{index:02d}{'' if len(plain) == 1 else chr(96 + n)}", "kind": "statement", "label": c["label"], "title": c["label"], "caption": "",
+                           "emphasis": [], "section": page_title, "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "text": c["body"],
+                           "highlight": edit_words.problem_phrase(c["body"]) if re.search(r"problem", c["label"], re.I) else None,
+                           "summary": f'"{c["label"]}", {len(c["body"].split())} words'})
+    return fig, statements
+
+
+def link_callout_people(figures):
+    """A beat that names a person of a profile group (or a closing paragraph that names two) gets that person's badge: icon, name, role, colour."""
+    people = [p for f in figures if f.get("kind") == "profiles" for p in f["people"]]
+    if not people:
+        return
+
+    def found(text):
+        t = _tokens(text)
+        scored = []
+        for p in people:
+            hits = len(t & {w for w in _tokens(p["name"]) if len(w) >= 3})
+            if hits:
+                scored.append((hits, p))
+        return scored
+
+    for f in figures:
+        if f.get("kind") != "callouts":
+            continue
+        for beat in f["beats"]:
+            scored = found(beat["text_all"])
+            if scored:
+                beat["person"] = _person_card(max(scored, key=lambda x: x[0])[1])
+        if f.get("thread"):
+            names = []
+            for p in people:                                                  # in the order they are named in the paragraph
+                toks = {w for w in _tokens(p["name"]) if len(w) >= 3}
+                idx = [m.start() for w in toks for m in re.finditer(r"(?<![A-Za-z])" + re.escape(w) + r"(?![A-Za-z])", f["thread"]["text_all"], re.I)]
+                if idx:
+                    names.append((min(idx), p))
+            f["thread"]["people"] = [_person_card(p) for _, p in sorted(names, key=lambda x: x[0])][:3]
+
+
 # ------------------------------------------------------------------ project intro
 
 COUNT = re.compile(r"^(\D*)(\d[\d,]*(?:\.\d+)?)(\D*)$")
@@ -420,6 +500,11 @@ def build(parts, notes):
             figures.append(fig)
     for n, table in enumerate(parts.get("tables", []), 1):
         figures.extend(build_table(table, n, page_title, notes))
+    for n, sec in enumerate(parts.get("callouts", []), 1):
+        fig, statements = build_callouts(sec, n, page_title, notes)
+        if fig:
+            figures.append(fig)
+        figures.extend(statements)
     if parts.get("intro"):
         fig = build_intro(parts["intro"], page_title, notes)
         if fig:
