@@ -73,6 +73,12 @@
 - In such a clip the last drawing's boxes that are named like the steps (for example "Ingest Agent") are highlighted one after the other once the drawing is complete: name the boxes the same as the steps.
 - The bottom 27 % of such a clip is kept empty for text you add later in Resolve.
 
+## 6c. Tables, then a figure of graphs, then a text (record section 49)
+
+- In one `section`: one or more `table`s (each with a heading, `h3` or similar, just before it: it is shown as the table's label), then **one `figure` that holds two or more `svg` graphs side by side, each with a caption element just before its svg** (for example `<div class="subsection-heading">Vetter, operational</div><svg>...`). Each graph must be a drawing the page already has (an `svg` with at least two shapes).
+- A paragraph to be shown under the graphs gets `data-clip="text"`; the heading just before it (an `h3`/`h4` or an element whose class contains `heading`) is shown with it. Only the first marked text of a section is drawn.
+- The section's own paragraphs, headings and kicker are not drawn.
+
 ## Open (not designed yet, so no rule yet)
 
 Numbers beyond the intro strip, other card sets (what makes a card set a "list of principles" or "options"), tables as a type, charts and timelines, process steps, quotes. The rules will be added here as each is designed.

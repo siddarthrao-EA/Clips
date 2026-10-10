@@ -481,6 +481,50 @@ def link_chains(html_figures, drawings):
     return out
 
 
+def link_dashboards(html_figures, drawings, sections):
+    """A section with tables, then one figure of two or more graphs, and a text marked data-clip="text" becomes one clip (record section 49): each table with
+    its heading above it, then the graphs side by side with their captions, then the text under them. The tables of such a section are not made as clips of
+    their own; the graphs are (they are drawings)."""
+    out = list(html_figures)
+    norm = lambda t: re.sub(r"\W+", " ", t or "").strip().lower()
+    num = lambda t: int(re.match(r"\s*(\d+)", t).group(1)) if re.match(r"\s*(\d+)", t or "") else None
+    for sec in sections:
+        items = sec["items"]
+        tables = [i for i in items if i["type"] == "table"]
+        figs = [i for i in items if i["type"] == "figure" and len(i["panels"]) >= 2]
+        texts = [i for i in items if i["type"] == "text"]
+        if not tables or len(figs) != 1:
+            continue
+        tfigs = []
+        for ti in tables:
+            hit = [f for f in out if f.get("kind") == "table" and not f.get("part") and norm(f.get("title")) == norm(ti["title"])]
+            if len(hit) != 1:
+                break
+            tfigs.append(hit[0])
+        if len(tfigs) != len(tables):
+            continue
+        panels = []
+        for cap in figs[0]["panels"]:
+            hit = [d for d in drawings if norm(d.get("section")) == norm(sec["heading"]) and cap and (norm(d.get("title")) == norm(cap) or norm(d.get("label")) == norm(cap))]
+            if len(hit) != 1:
+                break
+            panels.append(hit[0])
+        if len(panels) != len(figs[0]["panels"]):
+            continue
+        title = re.sub(r"^\s*\d+\s*[.\u00b7:\-\u2014\u2013]?\s*", "", sec["heading"]).strip() or sec["heading"]
+        n = num(sec["heading"]) or 0
+        stage_tables = [dict(t, tag=t["title"]) if norm(t["title"]) not in (norm(sec["heading"]), norm(title)) else t for t in tfigs]
+        text = texts[0] if texts else None
+        stage = {"id": f"panels-{n:02d}", "kind": "panels", "label": figs[0]["label"], "title": title, "caption": "", "emphasis": [], "section": tfigs[0]["section"],
+                 "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "panels": [dict(p) for p in panels], "captions": figs[0]["panels"], "text": text}
+        seq = {"id": f"dash-{n:02d}", "kind": "sequence", "label": sec["heading"], "title": title, "caption": "", "emphasis": [], "section": tfigs[0]["section"],
+               "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "stages": stage_tables + [stage],
+               "summary": f"{len(tfigs)} tables, then {len(panels)} graphs side by side" + (f', then the text "{text["heading"]}"' if text else "")}
+        out = [f for f in out if all(f is not t for t in tfigs)]
+        out.append(seq)
+    return out
+
+
 def link_profile_colours(figures, drawings):
     """Each person gets the colour group of the box with their name in a drawing of the page (SLUDGE: the relationship map, Fig 2.1), if there is one;
     otherwise the colour of their role tag stays."""

@@ -237,5 +237,30 @@
       stages: [...box.querySelectorAll('.sim-stage')].map(st => ({name: norm((st.querySelector('.stage-name') || {}).textContent), owner: norm((st.querySelector('.stage-owner') || {}).textContent)})),
       scenarios: data});
   });
-  return {title: document.title, tables, cards, diagrams, simulations, intro, callouts: calloutSections};
+  // The order of tables, figures and marked text in each section (record section 49): a section with tables, then a figure of two or more
+  // graphs and a text marked data-clip="text" becomes one clip. Python matches the tables and the drawings by their titles and captions.
+  const sectionItems = [];
+  document.querySelectorAll('section').forEach(sec => {
+    if (!shown(sec) || sec.closest('[data-clip="skip"]')) return;
+    const items = [];
+    sec.querySelectorAll('table, .figure, [data-clip="text"]').forEach(e => {
+      if (!shown(e) || e.closest('[data-clip="skip"]') || e.closest('.sim-box')) return;
+      if (e.tagName === 'TABLE') {
+        if (e.closest('.figure')) return;
+        items.push({type: 'table', title: around(e).heading || ''});
+      } else if (e.classList.contains('figure')) {
+        const lab = e.querySelector('.figure-label');
+        const panels = [...e.querySelectorAll('svg')].filter(shown).map(sv => {
+          const prev = sv.previousElementSibling;
+          return prev && !/^svg$/i.test(prev.tagName) ? textOf(prev) : '';
+        });
+        if (panels.length) items.push({type: 'figure', label: lab ? textOf(lab) : '', panels});
+      } else {
+        const prev = e.previousElementSibling;
+        items.push({type: 'text', heading: prev && /^(H[1-6])$/.test(prev.tagName) ? textOf(prev) : (prev && /heading|title/i.test(prev.className) ? textOf(prev) : ''), text: textOf(e)});
+      }
+    });
+    if (items.length) { const head = sec.querySelector('h2, h3'); sectionItems.push({heading: head ? textOf(head) : '', items}); }
+  });
+  return {title: document.title, tables, cards, diagrams, simulations, intro, callouts: calloutSections, sections: sectionItems};
 }

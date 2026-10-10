@@ -483,3 +483,23 @@ class ChainHighlights(unittest.TestCase):
         self.assertEqual([s["id"] for s in stages], ["pipeline-08", "figure-06", "figure-07"])
         self.assertNotIn("highlight_names", stages[1])
         self.assertEqual(stages[2]["highlight_names"], ["Ingest Agent", "Detection Agent", "Manager Agent"])
+
+
+class Dashboards(unittest.TestCase):
+    def test_tables_graphs_and_text_become_one_clip(self):
+        mk = lambda title: htmlparts.build_table({"rows": [{"cells": ["A", "B"], "head": True, "widths": [100, 100]}, {"cells": ["x", "1"], "head": False, "widths": [100, 100]}],
+                                                  "heading": title, "label": "", "lead": "", "emphasis": [], "caption": ""}, 5, "SLUDGE", [])
+        tables = mk("Coverage") + mk("Tiers")
+        for i, t in enumerate(tables):
+            t["id"] = f"table-0{5 + i}"
+        drawings = [{"id": "figure-08", "section": "09 Success Metrics", "title": "Vetter", "label": ""}, {"id": "figure-09", "section": "09 Success Metrics", "title": "Overdraft", "label": ""}]
+        sections = [{"heading": "09 Success Metrics", "items": [{"type": "table", "title": "Coverage"}, {"type": "table", "title": "Tiers"},
+                                                                 {"type": "text", "heading": "Human Oversight", "text": "Override is a coaching signal."},
+                                                                 {"type": "figure", "label": "Fig. 9.1", "panels": ["Vetter", "Overdraft"]}]}]
+        out = htmlparts.link_dashboards(tables, drawings, sections)
+        self.assertEqual([f["kind"] for f in out], ["sequence"])
+        stages = out[0]["stages"]
+        self.assertEqual([s["kind"] for s in stages], ["table", "table", "panels"])
+        self.assertEqual(stages[0]["tag"], "Coverage")
+        self.assertEqual(stages[2]["text"]["heading"], "Human Oversight")
+        self.assertEqual(out[0]["title"], "Success Metrics")

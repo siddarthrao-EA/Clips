@@ -621,6 +621,24 @@ class Figure(Scene):
             previous = m_
         self.play(previous[0].animate.set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1)), previous[3].animate.set_color(look.SUB), previous[1].animate.set_color(look.VERM), run_time=CHAIN["hl_s"], rate_func=EVEN)
 
+    def panels_scene(self, fig):
+        """Two or more graphs side by side, each with its caption, then a text under them (record section 49)."""
+        n, GAP = len(fig["panels"]), 48
+        w = (1728 - (n - 1) * GAP) / n
+        for j, (panel, cap) in enumerate(zip(fig["panels"], fig["captions"])):
+            x0 = 96 + j * (w + GAP)
+            label = left_text(cap.upper(), 20, look.VERM, look.MONO, True, w).shift(at_px(x0, 340))
+            self.play(FadeIn(label, shift=RIGHT * 0.06), run_time=0.4, rate_func=EVEN)
+            self.embed(panel, {"x0": x0, "y0": 370, "x1": x0 + w, "y1": 700}, "drawing")
+        text = fig.get("text")
+        if text:
+            if text.get("heading"):
+                head = base_text(text["heading"].upper(), 20, look.VERM, look.MONO, True).shift(at_px(96, 770))
+                self.play(FadeIn(head, shift=RIGHT * 0.06), run_time=0.4, rate_func=EVEN)
+            lines = textwrap.wrap(text["text"], int(1728 / (28 * 0.6)))
+            for r, ln in enumerate(lines):
+                self.play(FadeIn(base_text(ln, 28, look.INK).shift(at_px(96, 820 + r * 42)), shift=UP * 0.05), run_time=STATEMENT["line_s"], rate_func=EVEN)
+
     def construct(self):
         if FIG.get("kind") == "stories":
             self.stories_scene()
@@ -661,7 +679,7 @@ class Figure(Scene):
 
         # ------------------------------------------------------------------ title block
         label, caption = FIG.get("label", ""), FIG.get("title", "")
-        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "sequence", "stories", "pipeline", "intro")
+        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "sequence", "stories", "pipeline", "panels", "intro")
         if html_part:                                           # card grid or table: heading is the title, the section label the kicker, the lead the subline
             title_text, sub_text = caption or label, FIG.get("caption", "")
             code = label.upper()[:44] if caption and label else ""
@@ -905,6 +923,9 @@ class Figure(Scene):
             self.play(LaggedStart(*[FadeIn(m, rate_func=EVEN) for m in made], lag_ratio=0.15 / each), run_time=run, rate_func=rate_functions.linear)
             built_html = VGroup(*made)
         elif FIG.get("kind") == "table":
+            if EMBED and FIG.get("tag"):                     # in a section clip a table shows its own heading above it (record section 49)
+                tag_ = base_text(FIG["tag"].upper(), 20, look.VERM, look.MONO, True).shift(at_px(FIG["x"], FIG["y"] - 24))
+                self.play(FadeIn(tag_, shift=RIGHT * 0.06), run_time=0.4, rate_func=EVEN)
             frame = RoundedRectangle(corner_radius=10 * U, width=FIG["w"] * U, height=FIG["h"] * U).move_to(at_px(FIG["x"] + FIG["w"] / 2, FIG["y"] + FIG["h"] / 2))
             frame.set_fill(look.NEUTRAL["fill"], opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
             self.play(Create(frame), run_time=0.8, rate_func=EVEN)
@@ -1334,6 +1355,8 @@ class Figure(Scene):
         # ------------------------------------------------------------------ a section clip: its parts one after another under one title (record section 42)
         if FIG.get("kind") == "pipeline":
             self.pipeline_scene(FIG)
+        if FIG.get("kind") == "panels":
+            self.panels_scene(FIG)
         if FIG.get("kind") == "sequence":
             title_ids = {id(m_) for g in [kicker, title_words, *rects, subline] if g is not None for m_ in g.get_family()}
             room_ = dict(ROOM_DEFAULT, y1=FIG["room_bottom"]) if FIG.get("room_bottom") else None

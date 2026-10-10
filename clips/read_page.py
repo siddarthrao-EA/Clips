@@ -391,6 +391,7 @@ def read(html, measured=None):
         htmlparts.link_callout_people(html_figures)
         html_figures = htmlparts.link_story_people(html_figures, notes)
         html_figures = htmlparts.link_chains(html_figures, figures)
+        html_figures = htmlparts.link_dashboards(html_figures, figures, parts.get("sections", []))
         htmlparts.link_statement_support(html_figures, figures)
         html_figures = htmlparts.link_sequences(html_figures)
         figures.extend(html_figures)
