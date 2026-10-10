@@ -445,3 +445,24 @@ class TableIconsAndSequence(unittest.TestCase):
         self.assertEqual([f["kind"] for f in out], ["sequence"])
         self.assertEqual([s["kind"] for s in out[0]["stages"]], ["table", "statement"])
         self.assertEqual(out[0]["title"], "As-Is Architecture")
+
+
+class MarkedStatements(unittest.TestCase):
+    def callout(self, label, body, mark="", color="rgb(1, 2, 3)", figure="", bold=()):
+        return {"type": "callout", "plain": False, "label": label, "body": body, "color": color, "figure": figure, "mark": mark, "bold": list(bold)}
+
+    def test_marked_callouts_are_statements_and_the_others_are_left_out(self):
+        sec = {"heading": "05 Cost", "kicker": "", "flow": [{"type": "table"}, self.callout("A", "Alpha text.", "statement"), self.callout("B", "Beta text."),
+                                                            self.callout("C", "Gamma is ~2m total.", "statement", figure="Fig. 5.1", bold=["~2m total."])]}
+        notes = []
+        fig, sts = htmlparts.build_callouts(sec, 4, "SLUDGE", notes)
+        self.assertIsNone(fig)
+        self.assertEqual([s["label"] for s in sts], ["A", "C"])
+        self.assertEqual(sts[1]["highlight"], "~2m total.")
+        self.assertTrue(any('"B"' in n for n in notes))
+        htmlparts.link_statement_support(sts, [{"id": "figure-05", "label": "Fig. 5.1", "steps": []}])
+        table = htmlparts.build_table({"rows": [{"cells": ["Firm", "Fine"], "head": True, "widths": [100, 100]}, {"cells": ["X", "1"], "head": False, "widths": [100, 100]}],
+                                       "heading": "05 Cost", "label": "", "lead": "", "emphasis": [], "caption": ""}, 4, "SLUDGE", [])
+        out = htmlparts.link_sequences(table + sts)
+        self.assertEqual([f["kind"] for f in out], ["sequence"])
+        self.assertEqual([s["kind"] for s in out[0]["stages"]], ["table", "statement", "statement"])

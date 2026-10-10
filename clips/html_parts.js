@@ -115,7 +115,8 @@
         if (!lab || !body) return;
         const mods = [...e.classList].filter(c => c !== 'callout');
         const nxt = e.nextElementSibling, fl = nxt && nxt.classList.contains('figure') ? nxt.querySelector('.figure-label') : null;   // the figure that supports it
-        flow.push({type: 'callout', plain: mods.length === 0, label: textOf(lab), body: textOf(body), color: getComputedStyle(lab).color, figure: fl ? textOf(fl) : ''});
+        flow.push({type: 'callout', plain: mods.length === 0, label: textOf(lab), body: textOf(body), color: getComputedStyle(lab).color, figure: fl ? textOf(fl) : '',
+          mark: e.getAttribute('data-clip') || '', bold: [...body.querySelectorAll('strong, b')].map(b => textOf(b))});
       } else {
         const strong = e.querySelector('strong, b');
         let before = '', after = '', seen = false;

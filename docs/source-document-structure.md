@@ -41,6 +41,9 @@
 - The title of the clip is the section's `h2` without its number. The call-out's label is drawn as the small label above the statement.
 - Tables: if the **first column names things** (systems, tools, roles), give each row a name that contains a word from the icon list (`clips/icons/concepts.json`: app, CRM, contact centre, banking, QA, data, security, audit and so on). If every row matches, the column gets icons; if one does not, the column has none, so check the names.
 
+- **Several call-outs in a section:** put `data-clip="statement"` on the ones to be drawn as statements; the rest of that section's call-outs are left out. Without any mark, two or more coloured call-outs are drawn as a beats clip (section 4), one is a statement. The figure that backs the section's last statement goes right after that call-out. The statements play in page order, between the table and the figure (record section 44).
+- A statement with no problem phrase highlights its **last bold phrase** (`<strong>`); write the sentence you want highlighted in bold, as the last bold in that call-out.
+
 ## 5. Drawings (existing, records 16 and following)
 
 - Inline `svg` with a `figure-label` ("Fig. 3.1, Title") and an optional `figure-sublabel`. Text inside the drawing is real `text`, not outlines. A drawing with fewer than two shapes is left out.

@@ -410,6 +410,14 @@ def _person_card(person):
     return {k: person[k] for k in ("name", "role", "icon", "initials", "key")}
 
 
+def _last_bold(callout):
+    """The last bold phrase of a call-out, when it is in its text: what a statement without a problem highlights (record section 44)."""
+    for b in reversed(callout.get("bold") or []):
+        if b and b.lower() in (callout.get("body") or "").lower():
+            return b
+    return None
+
+
 def build_callouts(sec, index, page_title, notes):
     """(callouts figure or None, [statement figures]) for one section: its coloured call-outs become the beats of one clip (with a final beat for a
     paragraph that follows them and has a bold sentence), its one plain call-out is a statement clip of its own."""
@@ -418,6 +426,12 @@ def build_callouts(sec, index, page_title, notes):
     coloured = [f for f in flow if f["type"] == "callout" and not f["plain"]]
     plain = [f for f in flow if f["type"] == "callout" and f["plain"]]
     fig = None
+    marked = [f for f in flow if f["type"] == "callout" and f.get("mark") == "statement"]
+    if marked:                                                   # the page says which call-outs are statements (data-clip="statement"); the others are not drawn
+        left_out = [f["label"] for f in flow if f["type"] == "callout" and f not in marked]
+        if left_out:
+            notes.append(f'{sec.get("heading", "")}: the call-outs {", ".join(chr(34) + l + chr(34) for l in left_out)} are not drawn, because other call-outs of this section are marked as statements.')
+        coloured, plain = [], [dict(f, plain=True) for f in marked]
     if len(coloured) == 1:                                       # one call-out alone is a statement, not a clip of beats
         plain = [dict(coloured[0], plain=True)] + plain
         coloured = []
@@ -441,7 +455,7 @@ def build_callouts(sec, index, page_title, notes):
     for n, c in enumerate(plain, 1):
         statements.append({"id": f"statement-{index:02d}{'' if len(plain) == 1 else chr(96 + n)}", "kind": "statement", "label": c["label"], "title": c["label"], "caption": "",
                            "emphasis": [], "section": page_title, "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "text": c["body"],
-                           "highlight": edit_words.problem_phrase(c["body"]) if re.search(r"problem", c["label"], re.I) else None, "support_label": c.get("figure", ""),
+                           "highlight": (edit_words.problem_phrase(c["body"]) if re.search(r"problem", c["label"], re.I) else None) or _last_bold(c), "support_label": c.get("figure", ""),
                            "table_before": sec.get("heading", "") if len(tables_in) == 1 and tables_in[0] < next(i for i, f in enumerate(flow) if f["type"] == "callout" and f["label"] == c["label"] and f["body"] == c["body"]) else "",
                            "summary": f'"{c["label"]}", {len(c["body"].split())} words'})
     return fig, statements
@@ -461,23 +475,28 @@ def link_statement_support(html_figures, figures):
 
 
 def link_sequences(html_figures):
-    """A section that has one table and then a statement backed by a figure becomes one clip (record section 42): the table, the statement,
-    the figure, in the page's order. The sequence replaces the table clip and the statement clip in the list."""
+    """A section that has one table and then one or more statements, the last backed by a figure, becomes one clip (record sections 42 and 44):
+    the table, the statements, the figure, in the page's order. The sequence replaces the table clip and the statement clips in the list."""
     out = list(html_figures)
+    groups = {}
     for st in html_figures:
         heading = st.pop("table_before", "") if st.get("kind") == "statement" else ""
-        if not heading or not st.get("support"):
+        if heading:
+            groups.setdefault(heading, []).append(st)
+    for heading, sts in groups.items():
+        if not sts[-1].get("support"):
             continue
         tables = [f for f in out if f.get("kind") == "table" and f.get("title") == heading and not f.get("part")]
         if len(tables) != 1:
             continue
         tb = tables[0]
         title = re.sub(r"^\s*\d+\s*[.\u00b7:\-\u2014\u2013]?\s*", "", heading).strip() or heading
-        n = int(re.search(r"-(\d+)", st["id"]).group(1))
-        seq = {"id": f"sequence-{n:02d}", "kind": "sequence", "label": heading, "title": title, "caption": "", "emphasis": [], "section": st["section"],
-               "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "stages": [tb, st],
-               "summary": f'{tb["summary"]}, then "{st["label"]}", then its figure'}
-        out = [f for f in out if f is not tb and f is not st]
+        n = int(re.search(r"-(\d+)", sts[0]["id"]).group(1))
+        names = ", then ".join(f'"{s_["label"]}"' for s_ in sts)
+        seq = {"id": f"sequence-{n:02d}", "kind": "sequence", "label": heading, "title": title, "caption": "", "emphasis": [], "section": sts[0]["section"],
+               "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "stages": [tb] + sts,
+               "summary": f'{tb["summary"]}, then {names}, then its figure'}
+        out = [f for f in out if f is not tb and f not in sts]
         out.append(seq)
     for f in out:
         f.pop("table_before", None)
