@@ -384,6 +384,7 @@ def read(html, measured=None):
     listed = []
     if parts:
         html_figures, listed = htmlparts.build(parts, notes)
+        htmlparts.link_profile_colours(html_figures, figures)
         figures.extend(html_figures)
     return {"theme": theme(html), "figures": figures, "notes": notes, "listed": listed}
 

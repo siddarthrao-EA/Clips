@@ -7,9 +7,9 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from manim import (BOLD, DOWN, LEFT, NORMAL, UP, RIGHT, AnimationGroup, Arrow, Circle, Create, DashedLine, DashedVMobject,
                    Ellipse, FadeIn, FadeOut, GrowArrow, GrowFromEdge, LaggedStart, Line, Mobject, Rectangle, RoundedRectangle, Scene, Succession,
-                   Text, ValueTracker, VGroup, VMobject, always_redraw, config, rate_functions)
+                   Text, ValueTracker, VGroup, VMobject, always_redraw, config, rate_functions, SVGMobject, ReplacementTransform, GrowFromCenter)
 from svgelements import Path as SvgPath
-from clips import edits as edit_words, htmlparts, look
+from clips import edits as edit_words, htmlparts, icons, look
 
 PAGE = json.load(open(os.environ["CLIPS_PAGE"], encoding="utf-8"))
 FIG = next(f for f in PAGE["figures"] if f["id"] == os.environ["CLIPS_FIGURE"])
@@ -25,6 +25,8 @@ SIM = {"intro_s": 1.0, "light_s": 0.5, "pulse_s": 0.2, "pulse": 1.07, "desc_s": 
        "line_s": 0.3, "line_gap_s": 0.1, "hold_s": 1.5, "clear_s": 0.8}      # the simulation clip as Siddarth approved it on 2026-10-09 ("make the design match that exactly")
 INTRO = {"title_s": 1.3, "grow_s": 0.5, "expansion_s": 0.8, "hold_s": 1.2, "move_s": 1.0, "scale": 0.75, "top_to": 90,
          "panel_s": 0.6, "stat_s": 1.0, "stat_stagger_s": 0.4}      # the project intro clip as Siddarth approved it on 2026-10-10, without the byline (record section 36)
+PROFILES = {"title_s": 1.3, "grow_s": 0.5, "icon_s": 0.5, "head_s": 0.4, "row_s": 0.5, "flag_s": 0.4, "hold_s": 1.2, "mini_s": 0.5,
+            "board_s": 0.9, "board_lag": 0.12}      # profile clips: first version, to be confirmed on a real clip (record section 38)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
@@ -263,7 +265,151 @@ class Figure(Scene):
             self.play(LaggedStart(*anims, lag_ratio=INTRO["stat_stagger_s"] / INTRO["stat_s"]), run_time=run, rate_func=rate_functions.linear)
         self.wait(MOTION["hold_s"])
 
+    def profiles_scene(self):
+        """A group of profile cards (record section 38): one beat per person (icon, name, role, the labelled fields), each ending as a small card on a
+        board at the right; at the end the board cards grow into a full board."""
+        people = FIG["people"]
+        n = len(people)
+        X0 = 96
+
+        def edge_of(person):
+            st = look.style_of(GROUPS, person["key"])
+            return st["edge"] if st is not look.NEUTRAL else look.INK
+
+        def left_text(s_, px, colour, font, bold, avail):
+            m = base_text(s_, px, colour, font, bold)
+            if m.width / U > avail:
+                f = max(avail / (m.width / U), MIN_FIT)
+                if f == MIN_FIT:
+                    note(f'{FIG["id"]}: the text "{s_[:40]}" does not fit; drawn at {int(MIN_FIT * 100)}% size.')
+                m = base_text(s_, px * f, colour, font, bold)
+            return m
+
+        def icon_mob(person, d, colour):
+            path = icons.icon_path(person.get("icon"))
+            if path:
+                m = SVGMobject(path).set_fill(colour, opacity=1).set_stroke(width=0)
+                return m.scale_to_fit_height(d * 0.56 * U)
+            return txt(person["initials"], d * 0.34, colour, look.DISPLAY, True)           # a role with no icon: a circle with the initials
+
+        def make_card(person, cx, cy, w, h, d, name_px, role_px):
+            """The same five parts at any size (rect, circle, icon, name, role), so a small card can grow into a big one."""
+            edge = edge_of(person)
+            left = cx - w / 2
+            rect = RoundedRectangle(corner_radius=min(14, h / 4) * U, width=w * U, height=h * U).move_to(at_px(cx, cy))
+            rect.set_fill("#101a16", opacity=1).set_stroke(edge, width=stroke(2))
+            circ = Circle(radius=d / 2 * U).move_to(at_px(left + 18 + d / 2, cy)).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(2))
+            ic = icon_mob(person, d, edge).move_to(circ.get_center())
+            tx = left + 18 + d + 18
+            avail = w - (tx - left) - 18
+            nm = left_text(person["name"].upper(), name_px, look.INK, look.DISPLAY, True, avail).shift(at_px(tx, cy - 2))
+            rl = left_text(person["role"], role_px, look.SUB, look.MONO, False, avail).shift(at_px(tx, cy + role_px * 1.5))
+            return VGroup(rect, circ, ic, nm, rl)
+
+        # the title, as every house title
+        words = (FIG["title"] or FIG["label"]).upper().split()
+        tpx = 64
+        widths = [base_text(w_, tpx, look.INK, look.DISPLAY, True).width / U for w_ in words]
+        if sum(widths) + tpx * 0.34 * (len(words) - 1) > 1728:
+            tpx = 48
+            widths = [base_text(w_, tpx, look.INK, look.DISPLAY, True).width / U for w_ in words]
+        tx_, title_words, title_rect = X0, VGroup(), None
+        for i_, w_ in enumerate(words):
+            title_words.add(base_text(w_, tpx, look.INK, look.DISPLAY, True).shift(at_px(tx_, 168)))
+            if i_ == len(words) - 1:
+                title_rect = Rectangle(width=(widths[i_] + 32) * U, height=tpx * 1.25 * U).set_fill(look.VERM_DARK, opacity=1).set_stroke(width=0)
+                title_rect.move_to(at_px(tx_ + widths[i_] / 2, 168 - tpx * 0.35))
+            tx_ += widths[i_] + tpx * 0.34
+        # one text size for all the fields of the clip: the largest (28 down to 22) at which every person fits
+        TXT_W, ROWS_TOP, ROWS_H = 1160, 470, 440
+        lead_of = lambda px: px * 1.35
+
+        def rows_height(person, px):
+            per = max(int(TXT_W / (px * 0.6)), 20)
+            return sum(26 + len(textwrap.wrap(f["text"], per)) * lead_of(px) + 20 for f in person["fields"])
+
+        fpx = 28
+        while fpx > 22 and max(rows_height(p_, fpx) for p_ in people) > ROWS_H:
+            fpx -= 1
+        if max(rows_height(p_, fpx) for p_ in people) > ROWS_H:
+            note(f'{FIG["id"]}: the longest profile does not fit the frame at {fpx} px; it runs {max(rows_height(p_, fpx) for p_ in people) - ROWS_H:.0f} px too low.')
+        if fpx < 28:
+            note(f'{FIG["id"]}: the field text is drawn at {fpx} px (not 28) so that the longest profile fits.')
+        per = max(int(TXT_W / (fpx * 0.6)), 20)
+
+        def detail(person):
+            edge = edge_of(person)
+            d = 170
+            circ = Circle(radius=d / 2 * U).move_to(at_px(X0 + d / 2, 340)).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(3))
+            ic = icon_mob(person, d, edge).move_to(circ.get_center())
+            nx = X0 + d + 40
+            nm = left_text(person["name"].upper(), 40, look.INK, look.DISPLAY, True, 1740 - nx - 500).shift(at_px(nx, 322))
+            chip_t = txt(person["role"].upper(), 20, edge, look.MONO, True)
+            chip_t.move_to(at_px(nx + chip_t.width / U / 2 + 14, 372))
+            chip = RoundedRectangle(corner_radius=14 * U, width=(chip_t.width / U + 28) * U, height=34 * U).move_to(chip_t.get_center()).set_fill(opacity=0).set_stroke(edge, width=stroke(1.5))
+            rows, flags, y = [], [], ROWS_TOP
+            for f in person["fields"]:
+                lines = textwrap.wrap(f["text"], per)
+                flag = f["label"].strip().lower() == "resistance"
+                label = base_text(f["label"].upper(), 18, look.VERM if flag else look.DIM).shift(at_px(X0 + 14, y + 20))
+                body = [base_text(ln, fpx, look.INK).shift(at_px(X0 + 14, y + 26 + 32 + i * lead_of(fpx))) for i, ln in enumerate(lines)]
+                height = 26 + len(lines) * lead_of(fpx) + 20
+                row = VGroup(label, *body)
+                if flag:
+                    bg = Rectangle(width=(TXT_W + 40) * U, height=(height - 6) * U).set_fill(look.VERM_DARK, opacity=0.28).set_stroke(width=0)
+                    bg.move_to(at_px(X0 - 6 + (TXT_W + 40) / 2, y + (height - 6) / 2 + 2))
+                    flags.append(bg)
+                rows.append(row)
+                y += height
+            return VGroup(circ, ic), VGroup(nm, chip_t, chip), rows, flags
+
+        # the board column on the right: where each finished beat leaves a small card
+        BX, BW = 1340, 484
+        mh = min(76, (600 - (n - 1) * 12) / n)
+        slot = lambda i: (BX + BW / 2, 300 + mh / 2 + i * (mh + 12))
+        # the full board at the end
+        cols = 2 if n <= 4 else 3
+        rows_n = -(-n // cols)
+        bw_ = (1728 - (cols - 1) * 24) / cols
+        bh_ = 190 if n > 4 else 200
+        grid_top = 250 + (700 - (rows_n * bh_ + (rows_n - 1) * 24)) / 2
+
+        def big_pos(i):
+            r, c = divmod(i, cols)
+            in_row = min(cols, n - r * cols)
+            off = (cols - in_row) * (bw_ + 24) / 2
+            return X0 + off + c * (bw_ + 24) + bw_ / 2, grid_top + r * (bh_ + 24) + bh_ / 2
+
+        self.play(FadeIn(title_words, shift=DOWN * 0.12), run_time=PROFILES["title_s"], rate_func=SOFT)
+        self.play(GrowFromEdge(title_rect, LEFT), run_time=PROFILES["grow_s"], rate_func=EVEN)
+        self.bring_to_front(title_words)
+        minis = []
+        for i, person in enumerate(people):
+            badge, head, rows, flags = detail(person)
+            self.play(GrowFromCenter(badge), run_time=PROFILES["icon_s"], rate_func=EVEN)
+            self.play(FadeIn(head, shift=RIGHT * 0.08), run_time=PROFILES["head_s"], rate_func=EVEN)
+            for row in rows:
+                self.play(FadeIn(row, shift=RIGHT * 0.05), run_time=PROFILES["row_s"], rate_func=EVEN)
+            if flags:
+                self.play(*[FadeIn(f_) for f_ in flags], run_time=PROFILES["flag_s"], rate_func=EVEN)
+                for f_ in flags:
+                    self.bring_to_back(f_)
+            self.wait(PROFILES["hold_s"])
+            mini = make_card(person, *slot(i), BW, mh, mh - 20, 18, 14)
+            minis.append(mini)
+            self.play(FadeOut(VGroup(badge, head, *rows, *flags)), FadeIn(mini, shift=LEFT * 0.1), run_time=PROFILES["mini_s"], rate_func=EVEN)
+        bigs = [make_card(p_, *big_pos(i), bw_, bh_, 110, 26, 20) for i, p_ in enumerate(people)]
+        self.play(LaggedStart(*[ReplacementTransform(m_, b_) for m_, b_ in zip(minis, bigs)], lag_ratio=PROFILES["board_lag"]),
+                  run_time=PROFILES["board_s"] + PROFILES["board_lag"] * (n - 1), rate_func=rate_functions.linear)
+        self.wait(MOTION["hold_s"])
+
     def construct(self):
+        if FIG.get("kind") == "profiles":
+            self.profiles_scene()
+            if NOTES_FILE and NOTES:
+                with open(NOTES_FILE, "a", encoding="utf-8") as f:
+                    f.write("\n".join(NOTES) + "\n")
+            return
         if FIG.get("kind") == "intro":
             self.intro_scene()
             if NOTES_FILE and NOTES:

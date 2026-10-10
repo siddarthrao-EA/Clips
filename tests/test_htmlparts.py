@@ -1,6 +1,6 @@
 """Tests for clips/htmlparts.py, approval.py and the part names in pages.py. Run:  python3 -m unittest tests.test_htmlparts"""
 import unittest
-from clips import approval, edits, htmlparts, look, pages
+from clips import approval, edits, htmlparts, icons, look, pages
 
 
 def block(text, size=14):
@@ -231,6 +231,45 @@ class Intro(unittest.TestCase):
         fig = htmlparts.build_intro(self.hero(), "SLUDGE", [])
         keys = list(look.group_keys(fig))
         self.assertEqual(keys, ["#b07010", "#0a6b52", "#b03820"])
+
+
+def person_card(name, role, fields, colour="rgb(10, 107, 82)"):
+    return {"rect": {"x": 0, "y": 0}, "blocks": [], "bg": "rgb(255,255,255)", "borderTop": ["rgb(0,0,0)", 0], "borderLeft": ["rgb(0,0,0)", 0],
+            "profile": {"name": name, "role": role, "roleColor": colour, "roleBg": "rgb(255, 255, 255)", "fields": [{"label": l, "text": t} for l, t in fields]}}
+
+
+class Profiles(unittest.TestCase):
+    def group(self):
+        return {"heading": "Internal Stakeholders", "label": "Eleven people", "lead": "", "emphasis": [],
+                "cards": [person_card("Lord Overdraft", "Chairman", [("Goal", "Sign it."), ("Success", "Signs.")]),
+                          person_card("Miranda Vetter", "Compliance", [("Goal", "Evidence."), ("Resistance", "Control.")]),
+                          person_card("Zed Q", "Zoologist", [("Goal", "Animals."), ("Success", "More.")])]}
+
+    def test_people_icons_and_initials(self):
+        fig = htmlparts.build_profiles(self.group(), 1, "SLUDGE", [])
+        self.assertEqual((fig["kind"], fig["id"], fig["title"]), ("profiles", "profiles-01", "Internal Stakeholders"))
+        self.assertEqual([p["icon"] for p in fig["people"]], ["bank", "shield-check", None])      # no icon for a role we have none for: initials
+        self.assertEqual([p["initials"] for p in fig["people"]], ["O", "MV", "ZQ"])
+        self.assertEqual(pages.file_name(1, dict(fig, label="A tagline")), "page01_profiles01_internal-stakeholders")
+        self.assertEqual(fig["summary"], "3 people, 2 to 2 fields each")
+
+    def test_a_group_of_profiles_is_not_read_as_plain_cards(self):
+        figs, _ = htmlparts.build({"title": "P", "cards": [self.group()]}, [])
+        self.assertEqual([f["kind"] for f in figs], ["profiles"])
+
+    def test_colour_comes_from_the_box_with_the_persons_name(self):
+        fig = htmlparts.build_profiles(self.group(), 1, "SLUDGE", [])
+        drawing = {"steps": [{"kind": "box", "rect": {"stroke": "#e8c870", "fill": "#ffffff"}, "texts": [{"text": "Overdraft"}]},
+                             {"kind": "box", "rect": {"stroke": "#80c8b0", "fill": "#ffffff"}, "texts": [{"text": "Vetter"}]}]}
+        htmlparts.link_profile_colours([fig], [drawing])
+        self.assertEqual([p["key"] for p in fig["people"]][:2], ["#e8c870", "#80c8b0"])
+        self.assertEqual(list(look.group_keys(fig))[:2], ["#e8c870", "#80c8b0"])
+
+    def test_icon_words(self):
+        self.assertEqual(icons.icon_name("NED, Risk Chair"), "scales")
+        self.assertEqual(icons.icon_name("Resilience \u2014 hidden"), "eye")
+        self.assertIsNone(icons.icon_name("Needs analyst"))                  # whole words only
+        self.assertTrue(icons.icon_path("bank", "fill") and icons.icon_path("bank", "regular"))
 
 
 class Defaults(unittest.TestCase):

@@ -134,12 +134,31 @@
     if (c.members.some(m => blocksOf(m).filter(b => ARROW.test(b.text)).length >= 2)) { arrowDiagrams.push(c); kept.push(c); continue; }      // boxes joined by arrow characters: a diagram, not cards
     kept.push(c);
   }
+  // a profile card: a head (name, role) and fields that start with a short bold label (Goal, Measured by, Resistance, Success ...)
+  const profileOf = m => {
+    const fields = [];
+    m.querySelectorAll('*').forEach(e => {
+      const f = e.firstElementChild;
+      if (f && /^(STRONG|B|DT)$/.test(f.tagName) && norm(f.textContent).length <= 20 && shown(e)) {
+        const own = [...e.childNodes].filter(n => n !== f && n.nodeType === 3).map(n => n.textContent).join(' ');
+        if (norm(own).length >= 3) fields.push({label: norm(f.textContent), text: norm(own), el: e});
+      }
+    });
+    if (fields.length < 2) return null;
+    const inField = el => fields.some(f => f.el.contains(el));
+    const heads = [...m.querySelectorAll('*')].filter(e => hasDirectText(e) && shown(e) && !inField(e));
+    if (!heads.length) return null;
+    const role = heads[1];
+    const c = role ? getComputedStyle(role) : null;
+    return {name: textOf(heads[0]), role: role ? textOf(role) : '', roleColor: c ? c.color : '', roleBg: c ? c.backgroundColor : '',
+            fields: fields.map(f => ({label: f.label, text: f.text}))};
+  };
   const cards = kept.filter(c => !arrowDiagrams.includes(c)).map(({parent, members}) => {
     const rects = members.map(m => page(m.getBoundingClientRect()));
     const ux = Math.min(...rects.map(r => r.x)), uy = Math.min(...rects.map(r => r.y));
     const ur = Math.max(...rects.map(r => r.x + r.w)), ub = Math.max(...rects.map(r => r.y + r.h));
     return Object.assign({rect: {x: ux, y: uy, w: ur - ux, h: ub - uy}, all: wantsAll(parent) || members.some(wantsAll),
-      cards: members.map((m, i) => { const c = getComputedStyle(m); return {rect: rects[i], blocks: blocksOf(m), bg: c.backgroundColor,
+      cards: members.map((m, i) => { const c = getComputedStyle(m); return {rect: rects[i], blocks: blocksOf(m), profile: profileOf(m), bg: c.backgroundColor,
         borderTop: [c.borderTopColor, px(c.borderTopWidth)], borderLeft: [c.borderLeftColor, px(c.borderLeftWidth)]}; })}, around(members[0]));
   });
 

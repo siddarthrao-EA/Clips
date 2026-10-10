@@ -6,7 +6,7 @@ draw_figure.py can draw, with their layout worked out here in screen pixels (192
 Every word comes from the page; nothing is shortened (decision record section 16)."""
 import re
 
-from . import look
+from . import icons, look
 
 ROOM = {"x0": 96, "y0": 300, "x1": 1824, "y1": 960}          # where a part goes; the title block is above it
 SHORT = 70                                                      # a line longer than this is a paragraph, not a card line
@@ -330,6 +330,55 @@ def build_simulation(sim, index, page_title, notes):
             "summary": f"{len(scenarios)} scenarios, {len(stages)} stages, {min(len(s['lines']) for s in scenarios)} to {max(len(s['lines']) for s in scenarios)} output lines each"}
 
 
+# ------------------------------------------------------------------ profiles
+
+TITLES = {"lord", "dr", "mr", "mrs", "ms", "miss", "sir", "dame", "prof"}
+
+
+def _initials(name):
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z'-]*", name) if w.lower() not in TITLES]
+    return "".join(w[0].upper() for w in words[:2]) or "?"
+
+
+def build_profiles(group, index, page_title, notes):
+    """A figure dict for a group of profile cards (a name, a role and labelled fields on each), or None."""
+    people = []
+    for card in group["cards"]:
+        p = card["profile"]
+        hexes = [look.parse_colour(p.get("roleColor", ""))[0], look.parse_colour(p.get("roleBg", ""))[0]]
+        name = icons.icon_name(p.get("role", ""))
+        people.append({"name": p["name"], "role": p.get("role", ""), "fields": p["fields"], "icon": name if icons.icon_path(name) else None,
+                       "initials": _initials(p["name"]), "key": look.key_of(*hexes)})
+    if len(people) < 2:
+        return None
+    fid = f"profiles-{index:02d}"
+    title = group.get("heading", "") or group.get("label", "")
+    return {"id": fid, "kind": "profiles", "label": group.get("label", ""), "title": title, "caption": group.get("lead", ""), "emphasis": group.get("emphasis", []),
+            "section": page_title, "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "people": people,
+            "summary": f"{len(people)} people, {min(len(p['fields']) for p in people)} to {max(len(p['fields']) for p in people)} fields each"}
+
+
+def link_profile_colours(figures, drawings):
+    """Each person gets the colour group of the box with their name in a drawing of the page (SLUDGE: the relationship map, Fig 2.1), if there is one;
+    otherwise the colour of their role tag stays."""
+    boxes = []
+    for fig in drawings:
+        for step in fig.get("steps", []):
+            if step.get("kind") == "box" and step.get("texts"):
+                words = {w.lower() for t in step["texts"] for w in re.findall(r"[A-Za-z][A-Za-z'-]+", t["text"])} - TITLES
+                boxes.append((words, look.key_of(step["rect"].get("stroke"), step["rect"].get("fill"))))
+    for fig in figures:
+        if fig.get("kind") != "profiles":
+            continue
+        for person in fig["people"]:
+            tokens = {w.lower() for w in re.findall(r"[A-Za-z][A-Za-z'-]+", person["name"])} - TITLES
+            tokens = {t for t in tokens if len(t) >= 3}
+            for words, key in boxes:
+                if tokens & words:
+                    person["key"] = key
+                    break
+
+
 # ------------------------------------------------------------------ project intro
 
 COUNT = re.compile(r"^(\D*)(\d[\d,]*(?:\.\d+)?)(\D*)$")
@@ -360,8 +409,13 @@ def build(parts, notes):
     """(figures, listing lines for what could not be drawn) from the browser's parts of one page."""
     page_title = re.split(r"\s+[—–-]\s+", (parts.get("title") or "").strip())[0]
     figures, listed = [], []
+    profile_n = 0
     for n, group in enumerate(parts.get("cards", []), 1):
-        fig = build_cards(group, n, page_title, notes)
+        if len(group["cards"]) >= 2 and all(c.get("profile") for c in group["cards"]):
+            profile_n += 1
+            fig = build_profiles(group, profile_n, page_title, notes)
+        else:
+            fig = build_cards(group, n, page_title, notes)
         if fig:
             figures.append(fig)
     for n, table in enumerate(parts.get("tables", []), 1):
