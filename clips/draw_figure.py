@@ -497,7 +497,9 @@ class Figure(Scene):
             lines = textwrap.wrap(st["text"], per)
             body = VGroup(*[base_text(ln, 34, look.INK).shift(at_px(PCX - PW / 2 + 40, PCY - PH / 2 + 250 + k * 50)) for k, ln in enumerate(lines)])
             self.play(others.animate.set_opacity(STORIES["dim"]), run_time=STORIES["dim_s"], rate_func=EVEN)
+            self.bring_to_front(cards[i])                       # the dimming put the other cards on top again
             self.play(ReplacementTransform(cards[i], big), run_time=STORIES["grow_s"], rate_func=EVEN)
+            self.bring_to_front(big)
             self.play(LaggedStart(*[FadeIn(l_, shift=UP * 0.05) for l_ in body], lag_ratio=0.5), run_time=STORIES["line_s"] * len(body), rate_func=rate_functions.linear)
             self.wait(STORIES["read_base_s"] + STORIES["read_per_char_s"] * len(st["text"]))
             small, ac_mob = with_ac(person, i, st["ac"])
