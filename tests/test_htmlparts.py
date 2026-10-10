@@ -458,7 +458,7 @@ class MarkedStatements(unittest.TestCase):
         fig, sts = htmlparts.build_callouts(sec, 4, "SLUDGE", notes)
         self.assertIsNone(fig)
         self.assertEqual([s["label"] for s in sts], ["A", "C"])
-        self.assertEqual(sts[1]["highlight"], "~2m total.")
+        self.assertIsNone(sts[1]["highlight"])
         self.assertTrue(any('"B"' in n for n in notes))
         htmlparts.link_statement_support(sts, [{"id": "figure-05", "label": "Fig. 5.1", "steps": []}])
         table = htmlparts.build_table({"rows": [{"cells": ["Firm", "Fine"], "head": True, "widths": [100, 100]}, {"cells": ["X", "1"], "head": False, "widths": [100, 100]}],

@@ -410,14 +410,6 @@ def _person_card(person):
     return {k: person[k] for k in ("name", "role", "icon", "initials", "key")}
 
 
-def _last_bold(callout):
-    """The last bold phrase of a call-out, when it is in its text: what a statement without a problem highlights (record section 44)."""
-    for b in reversed(callout.get("bold") or []):
-        if b and b.lower() in (callout.get("body") or "").lower():
-            return b
-    return None
-
-
 def build_callouts(sec, index, page_title, notes):
     """(callouts figure or None, [statement figures]) for one section: its coloured call-outs become the beats of one clip (with a final beat for a
     paragraph that follows them and has a bold sentence), its one plain call-out is a statement clip of its own."""
@@ -455,7 +447,7 @@ def build_callouts(sec, index, page_title, notes):
     for n, c in enumerate(plain, 1):
         statements.append({"id": f"statement-{index:02d}{'' if len(plain) == 1 else chr(96 + n)}", "kind": "statement", "label": c["label"], "title": c["label"], "caption": "",
                            "emphasis": [], "section": page_title, "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "text": c["body"],
-                           "highlight": (edit_words.problem_phrase(c["body"]) if re.search(r"problem", c["label"], re.I) else None) or _last_bold(c), "support_label": c.get("figure", ""),
+                           "highlight": (edit_words.problem_phrase(c["body"]) if re.search(r"problem", c["label"], re.I) else None), "support_label": c.get("figure", ""),
                            "table_before": sec.get("heading", "") if len(tables_in) == 1 and tables_in[0] < next(i for i, f in enumerate(flow) if f["type"] == "callout" and f["label"] == c["label"] and f["body"] == c["body"]) else "",
                            "summary": f'"{c["label"]}", {len(c["body"].split())} words'})
     return fig, statements
