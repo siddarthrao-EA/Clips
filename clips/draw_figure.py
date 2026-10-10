@@ -613,13 +613,13 @@ class Figure(Scene):
         self.play(FadeIn(texts, shift=UP * 0.04), *[Create(a_) for a_ in arrows], run_time=CHAIN["text_s"], rate_func=EVEN)
         previous = None
         for j, m_ in enumerate(made):                            # one agent at a time in the red/orange
-            anims = [m_[0].animate.set_fill(look.VERM_DARK, opacity=1).set_stroke(look.VERM, width=stroke(2.5)), m_[3].animate.set_color(look.INK)]
+            anims = [m_[0].animate.set_fill(look.VERM_DARK, opacity=1).set_stroke(look.VERM, width=stroke(2.5)), m_[3].animate.set_color(look.INK), m_[1].animate.set_color(look.INK)]
             if previous is not None:
-                anims += [previous[0].animate.set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1)), previous[3].animate.set_color(look.SUB)]
+                anims += [previous[0].animate.set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1)), previous[3].animate.set_color(look.SUB), previous[1].animate.set_color(look.VERM)]
             self.play(*anims, run_time=CHAIN["hl_s"], rate_func=EVEN)
             self.wait(CHAIN["hl_hold_s"])
             previous = m_
-        self.play(previous[0].animate.set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1)), previous[3].animate.set_color(look.SUB), run_time=CHAIN["hl_s"], rate_func=EVEN)
+        self.play(previous[0].animate.set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1)), previous[3].animate.set_color(look.SUB), previous[1].animate.set_color(look.VERM), run_time=CHAIN["hl_s"], rate_func=EVEN)
 
     def construct(self):
         if FIG.get("kind") == "stories":
