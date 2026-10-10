@@ -30,7 +30,7 @@ PROFILES = {"title_s": 1.3, "grow_s": 0.5, "icon_s": 0.5, "head_s": 0.4, "row_s"
 CALLOUTS = {"badge_s": 0.5, "head_s": 0.4, "label_s": 0.4, "line_s": 0.5, "hold_base_s": 1.5, "hold_per_char_s": 0.01, "out_s": 0.5, "arrow_s": 0.6}
 STATEMENT = {"line_s": 0.7, "mark_s": 0.4, "rule_s": 0.35, "hold_s": 1.2, "move_s": 1.0, "scale": 0.7, "top_to": 240}      # call-out and statement clips: first version, to be confirmed on a real clip (record section 40)
 SEQUENCE = {"out_s": 0.8, "drift": 0.25}      # a section clip that chains table, statement and figure: the table leaves upward before the statement (record section 42, to be confirmed)
-STORIES = {"hold_s": 0.8, "title_s": 1.3, "grow_s": 0.9, "dim": 0.18, "line_s": 0.5, "read_base_s": 1.0, "read_per_char_s": 0.015, "back_s": 0.9, "chip_s": 0.4,
+STORIES = {"hold_s": 0.8, "title_s": 1.3, "grow_s": 0.9, "dim": 0.18, "dim_s": 0.35, "line_s": 0.5, "read_base_s": 1.0, "read_per_char_s": 0.015, "back_s": 0.9, "chip_s": 0.4,
            "ac_s": 0.6, "fade_s": 0.8, "col_s": 0.6, "fly_s": 0.9, "fly_lag": 0.12, "icon_s": 0.4, "end_s": 0.5}      # the user-story clip: first version, to be confirmed on a real clip (record section 46)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
@@ -457,7 +457,7 @@ class Figure(Scene):
                 x_ += widths[i_] + tpx * 0.34
             return group, rect
 
-        def chip_mob(text, edge, cx, cy, w=104, h=32, px=17):
+        def chip_mob(text, edge, cx, cy, w=96, h=30, px=16):
             box = RoundedRectangle(corner_radius=h / 2 * U, width=w * U, height=h * U).move_to(at_px(cx, cy)).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(1.5))
             label = txt(text, px, edge, look.MONO, True).move_to(box.get_center())
             return VGroup(box, label)
@@ -465,7 +465,7 @@ class Figure(Scene):
         def with_ac(person, i, ac):
             """The card as it ends: name and role up, the acceptance criteria below (the number goes at the top right)."""
             cx, cy = big_pos(i)
-            card = make_card(person, cx, cy, bw_, bh_, 110, 26, 20, text_dy=-50, reserve=108)
+            card = make_card(person, cx, cy, bw_, bh_, 110, 26, 20, text_dy=-50, reserve=130)
             tx = cx - bw_ / 2 + 18 + 110 + 18
             per = max(int((bw_ - 146 - 18) / (15 * 0.6)), 20)
             all_lines = textwrap.wrap(ac, per)
@@ -496,13 +496,15 @@ class Figure(Scene):
             per = int((PW - 80) / (34 * 0.6))
             lines = textwrap.wrap(st["text"], per)
             body = VGroup(*[base_text(ln, 34, look.INK).shift(at_px(PCX - PW / 2 + 40, PCY - PH / 2 + 250 + k * 50)) for k, ln in enumerate(lines)])
-            self.play(others.animate.set_opacity(STORIES["dim"]), ReplacementTransform(cards[i], big), run_time=STORIES["grow_s"], rate_func=EVEN)
+            self.play(others.animate.set_opacity(STORIES["dim"]), run_time=STORIES["dim_s"], rate_func=EVEN)
+            self.play(ReplacementTransform(cards[i], big), run_time=STORIES["grow_s"], rate_func=EVEN)
             self.play(LaggedStart(*[FadeIn(l_, shift=UP * 0.05) for l_ in body], lag_ratio=0.5), run_time=STORIES["line_s"] * len(body), rate_func=rate_functions.linear)
             self.wait(STORIES["read_base_s"] + STORIES["read_per_char_s"] * len(st["text"]))
             small, ac_mob = with_ac(person, i, st["ac"])
             cx, cy = big_pos(i)
-            chip = chip_mob(st["id"], edge, cx + bw_ / 2 - 18 - 52, cy - bh_ / 2 + 28)
-            self.play(FadeOut(body), ReplacementTransform(big, small), others.animate.set_opacity(1), run_time=STORIES["back_s"], rate_func=EVEN)
+            chip = chip_mob(st["id"], edge, cx + bw_ / 2 - 18 - 48, cy - bh_ / 2 + 28)
+            self.play(FadeOut(body), ReplacementTransform(big, small), run_time=STORIES["back_s"], rate_func=EVEN)
+            self.play(others.animate.set_opacity(1), run_time=STORIES["dim_s"], rate_func=EVEN)
             self.play(GrowFromCenter(chip), FadeIn(ac_mob, shift=UP * 0.04), run_time=STORIES["ac_s"], rate_func=EVEN)
             grp = VGroup(small, ac_mob, chip)                   # one object per card, so the next dimming treats the whole card alike
             self.remove(small, ac_mob, chip)

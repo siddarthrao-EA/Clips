@@ -26,6 +26,12 @@
 - A role should contain a word from the icon list (`clips/icons/concepts.json`, for example regulator, advisor, customer, engineer); without one the person gets a circle with initials.
 - A person's name must be written the same way wherever the page refers back to them (the failures link to the profiles by name).
 
+## 3b. User stories (record section 46)
+
+- **One card per story**, in one group (same tag and class): first line `ID · Person name` (for example `US-01 · Lord Overdraft`, the name as on the profile card), then the story text, then a last line that starts with `AC` (the acceptance criteria). The people must be on a profiles board of the page (section 3); the stories clip begins on that board.
+- **Directly after the last story card put the story map**: a `figure` whose boxes (same tag and class, one per stage) each hold a **stage name**, the **story numbers** it contains as written on the cards (`US-02 · US-05`) and, last, the owners. Each number must exist on a story card. Without such a figure the clip ends on the board.
+- The page's own order of the stories is the order of the clip.
+
 ## 4. Call-outs, statements and the figures that support them (record sections 40 and 41)
 
 - A call-out is a box of class `callout` with a label element (class contains `label`) and a body element (class contains `body`).
