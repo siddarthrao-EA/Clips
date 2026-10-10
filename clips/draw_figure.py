@@ -29,11 +29,13 @@ PROFILES = {"title_s": 1.3, "grow_s": 0.5, "icon_s": 0.5, "head_s": 0.4, "row_s"
             "board_s": 0.9, "board_lag": 0.12}      # profile clips as Siddarth approved them on 2026-10-10 (record sections 38 and 39)
 CALLOUTS = {"badge_s": 0.5, "head_s": 0.4, "label_s": 0.4, "line_s": 0.5, "hold_base_s": 1.5, "hold_per_char_s": 0.01, "out_s": 0.5, "arrow_s": 0.6}
 STATEMENT = {"line_s": 0.7, "mark_s": 0.4, "rule_s": 0.35, "hold_s": 1.2, "move_s": 1.0, "scale": 0.7, "top_to": 240}      # call-out and statement clips: first version, to be confirmed on a real clip (record section 40)
+SEQUENCE = {"out_s": 0.8, "drift": 0.25}      # a section clip that chains table, statement and figure: the table leaves upward before the statement (record section 42, to be confirmed)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
 MIN_FIT = 0.65                                 # text may shrink to this share of its size before it wraps
 ROOM = {"x0": 96, "y0": 300, "x1": 1824, "y1": 960}      # where the figure goes; the title block is above it
+ROOM_DEFAULT = dict(ROOM)
 _EM = {}
 NOTES = []
 EMBED = False        # true while a statement clip draws its supporting figure inside its own scene (record section 41)
@@ -406,8 +408,22 @@ class Figure(Scene):
                   run_time=PROFILES["board_s"] + PROFILES["board_lag"] * (n - 1), rate_func=rate_functions.linear)
         self.wait(MOTION["hold_s"])
 
-    def construct(self):
+    def embed(self, fig, room=None, kind="drawing"):
+        """Draw another figure inside this scene (the title block, the source line and the final hold are left to the clip that holds it)."""
         global FIG, ROOM, EMBED, KIND
+        saved = (FIG, ROOM, KIND, EMBED)
+        room = room or dict(ROOM_DEFAULT)
+        if kind == "table" and ("scale" in EDITS or "text" in EDITS):
+            fig, table_notes = htmlparts.restyle_table(fig, EDITS.get("scale", 1.0), EDITS.get("text", 0), dict(room, x0=48, x1=1872) if EDITS.get("fill") else room)
+            for n_ in table_notes:
+                note(n_)
+        FIG, ROOM, KIND, EMBED = fig, room, kind, True
+        try:
+            self.construct()
+        finally:
+            FIG, ROOM, KIND, EMBED = saved
+
+    def construct(self):
         if FIG.get("kind") == "profiles":
             self.profiles_scene()
             if NOTES_FILE and NOTES:
@@ -441,7 +457,7 @@ class Figure(Scene):
 
         # ------------------------------------------------------------------ title block
         label, caption = FIG.get("label", ""), FIG.get("title", "")
-        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "intro")
+        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "sequence", "intro")
         if html_part:                                           # card grid or table: heading is the title, the section label the kicker, the lead the subline
             title_text, sub_text = caption or label, FIG.get("caption", "")
             code = label.upper()[:44] if caption and label else ""
@@ -695,7 +711,14 @@ class Figure(Scene):
                     colour = look.VERM if r["head"] else look.INK
                     mobs = [txt(l.upper() if r["head"] else l, size, colour, look.DISPLAY if r["head"] else look.MONO, r["head"]) for l in lines]
                     block = VGroup(*mobs).arrange(DOWN, aligned_edge=LEFT, buff=size * 0.45 * U)
-                    cells.append(block.move_to(at_px(xs[ci] + 12, r["y"] + r.get("pad", 12)), aligned_edge=UP + LEFT))
+                    shift_x = FIG.get("indent", 0) if ci == 0 and r.get("icon") else 0
+                    cells.append(block.move_to(at_px(xs[ci] + 12 + shift_x, r["y"] + r.get("pad", 12)), aligned_edge=UP + LEFT))
+                    if shift_x:                                  # the first column names things we have an icon for: a round badge before the name (record section 42)
+                        d = FIG.get("indent", 0) - 12
+                        edge = look.SLOTS[0]["edge"]
+                        circ = Circle(radius=d / 2 * U).move_to(at_px(xs[0] + 12 + d / 2, r["y"] + r.get("pad", 12) + size * 0.7)).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(2))
+                        ic = SVGMobject(icons.icon_path(r["icon"])).set_fill(edge, opacity=1).set_stroke(width=0).scale_to_fit_height(d * 0.56 * U).move_to(circ.get_center())
+                        cells.append(VGroup(circ, ic))
                 rule = Line(at_px(FIG["x"], r["y"] + r["h"]), at_px(FIG["x"] + FIG["w"], r["y"] + r["h"])).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
                 row_groups.append((r["head"], cells, rule))
             header = [g for g in row_groups if g[0]]
@@ -890,6 +913,10 @@ class Figure(Scene):
             if px < 40:
                 note(f'{FIG["id"]}: the statement is drawn at {px} px (not 40) so that it fits.')
             top = max(330, 330 + (560 - len(lines) * lead) / 2 - 20)
+            top0, tag = top, None
+            if EMBED:                                           # inside a section clip the statement has no title of its own: its label sits above it
+                tag = base_text(FIG["label"].upper(), 24, look.VERM, look.MONO, True).shift(at_px(96, top + 20))
+                top += 54
             phrase = FIG.get("highlight")
             span, pos, mobs, marks, offsets = None, 0, VGroup(), [], []
             if phrase and phrase.lower() in text.lower():
@@ -907,6 +934,8 @@ class Figure(Scene):
                     marks.append((r, mark))
             rule_y = top + len(lines) * lead + 36
             rule = Line(at_px(96, rule_y), at_px(96 + 180, rule_y)).set_stroke(look.VERM, width=stroke(6))
+            if tag is not None:
+                self.play(FadeIn(tag, shift=RIGHT * 0.06), run_time=STATEMENT["mark_s"], rate_func=EVEN)
             for r, ln_mob in enumerate(mobs):
                 self.play(FadeIn(ln_mob, shift=UP * 0.06), run_time=STATEMENT["line_s"], rate_func=EVEN)
                 for rr, mark in marks:
@@ -919,17 +948,11 @@ class Figure(Scene):
             if support:                                         # the finding moves up and shrinks; the figure that backs it builds below (record section 41)
                 self.wait(STATEMENT["hold_s"])
                 sc, top_to = STATEMENT["scale"], STATEMENT["top_to"]
-                block = VGroup(*[m_ for _, m_ in marks], mobs, rule)       # the highlight blocks stay behind the text
-                self.play(block.animate.scale(sc, about_point=at_px(96, top)).shift(UP * (top - top_to) * U),
+                block = VGroup(*[m_ for _, m_ in marks], mobs, rule, *([tag] if tag is not None else []))       # the highlight blocks stay behind the text
+                self.play(block.animate.scale(sc, about_point=at_px(96, top0)).shift(UP * (top0 - top_to) * U),
                           run_time=STATEMENT["move_s"], rate_func=EVEN)
-                bottom = top_to + (rule_y + 10 - top) * sc
-                saved = (FIG, ROOM, KIND)
-                FIG, ROOM, EMBED, KIND = support, {"x0": 96, "y0": int(bottom + 40), "x1": 1824, "y1": 960}, True, "drawing"
-                try:
-                    self.construct()
-                finally:
-                    FIG, ROOM, KIND = saved
-                    EMBED = False
+                bottom = top_to + (rule_y + 10 - top0) * sc
+                self.embed(support, {"x0": 96, "y0": int(bottom + 40), "x1": 1824, "y1": 960}, "drawing")
 
         if FIG.get("kind") == "callouts":
             def hold_for(chars):
@@ -1098,6 +1121,15 @@ class Figure(Scene):
                     curve = dashes(curve, path.length() * k)
                 self.play(Create(curve), run_time=MOTION["arrow_s"], rate_func=EVEN)
                 built.append((s, curve))
+
+        # ------------------------------------------------------------------ a section clip: its parts one after another under one title (record section 42)
+        if FIG.get("kind") == "sequence":
+            title_ids = {id(m_) for g in [kicker, title_words, *rects, subline] if g is not None for m_ in g.get_family()}
+            for n_, stage in enumerate(FIG["stages"]):
+                if n_:                                          # the part before leaves upward, then the next one starts
+                    gone = [m_ for m_ in self.mobjects if id(m_) not in title_ids]
+                    self.play(*[FadeOut(m_, shift=UP * SEQUENCE["drift"]) for m_ in gone], run_time=SEQUENCE["out_s"], rate_func=EVEN)
+                self.embed(stage, None, stage.get("kind") or "drawing")
 
         # ------------------------------------------------------------------ source line
         source_text = "SOURCE · " + PROJECT + (" · " + FIG["section"].upper() if FIG.get("section") else "")

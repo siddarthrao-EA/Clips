@@ -35,6 +35,12 @@
 - **The supporting figure:** put the `figure` block (with its `figure-label`) **immediately after the call-out it supports**, with nothing between them. That figure is then drawn inside the statement clip, below the statement. Its label must be the same text as on the figure, for example "Fig. 3.1, The Coverage Gap". A figure placed anywhere else is only its own clip.
 - Put a figure after a statement only when it is the evidence for that statement. Every plain call-out followed by a figure will pull that figure in.
 
+## 4b. A section that becomes one clip: table, statement, figure (record section 42)
+
+- Inside one `section`, in this order: **one** `table`, then a call-out that is the section's key statement (a plain one, or a single coloured one), then the `figure` for that statement right after it (section 4's rule). Order matters; with the figure before the table, or two tables in the section, you get separate clips instead.
+- The title of the clip is the section's `h2` without its number. The call-out's label is drawn as the small label above the statement.
+- Tables: if the **first column names things** (systems, tools, roles), give each row a name that contains a word from the icon list (`clips/icons/concepts.json`: app, CRM, contact centre, banking, QA, data, security, audit and so on). If every row matches, the column gets icons; if one does not, the column has none, so check the names.
+
 ## 5. Drawings (existing, records 16 and following)
 
 - Inline `svg` with a `figure-label` ("Fig. 3.1, Title") and an optional `figure-sublabel`. Text inside the drawing is real `text`, not outlines. A drawing with fewer than two shapes is left out.

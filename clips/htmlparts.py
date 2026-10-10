@@ -138,6 +138,8 @@ def build_cards(group, index, page_title, notes, project=""):
 
 # ------------------------------------------------------------------ tables
 
+ICON_D = 36              # the round icon badge in the first column of a table (record section 42)
+
 def _column_widths(table, avail, size):
     """Pixel width of every column: the page's proportions, never narrower than the longest word of the column."""
     n = max(len(r["cells"]) for r in table["rows"])
@@ -151,8 +153,9 @@ def _column_widths(table, avail, size):
     full = [8 * em] * n
     for r in table["rows"]:
         for i, cell in enumerate(r["cells"][:n]):
-            word[i] = max(word[i], max((len(w) for w in cell.split(" ")), default=0) * em + 28)
-            full[i] = max(full[i], len(cell) * em + 28)
+            extra = table.get("indent", 0) if i == 0 else 0
+            word[i] = max(word[i], max((len(w) for w in cell.split(" ")), default=0) * em + 28 + extra)
+            full[i] = max(full[i], len(cell) * em + 28 + extra)
     natural = sum(min(f, 520) for f in full)
     total = min(avail, max(natural, 0.45 * avail))
     widths = [total * w / sum(page) for w in page]
@@ -181,9 +184,12 @@ def _table_layout(table, size, avail_w):
         cells = []
         for i, w in enumerate(widths):
             text = r["cells"][i] if i < len(r["cells"]) else ""
-            cells.append(_wrap(text, head_size if r["head"] else size, CAPS_EM if r["head"] else MONO_EM, w - 24))
+            cut = table.get("indent", 0) if i == 0 and not r["head"] else 0
+            cells.append(_wrap(text, head_size if r["head"] else size, CAPS_EM if r["head"] else MONO_EM, w - 24 - cut))
         h = max(len(c) for c in cells) * (head_size * 1.4 if r["head"] else line_h) + 24
-        rows.append({"head": r["head"], "cells": cells, "h": h})
+        if not r["head"] and table.get("indent"):
+            h = max(h, ICON_D + 24)
+        rows.append({"head": r["head"], "cells": cells, "h": h, "icon": r.get("icon")})
     header = [r for r in rows if r["head"]][:1]
     body = [r for r in rows if not r["head"]]
     return widths, header, body, head_size, size
@@ -194,7 +200,14 @@ def build_table(table, index, page_title, notes):
     rows = [r for r in table["rows"] if any(c for c in r["cells"])]
     if len(rows) < 2:
         return []
-    table = dict(table, rows=rows)
+    body_rows = [r for r in rows if not (r["head"])]
+    names = [icons.icon_name(r["cells"][0]) if r["cells"] else None for r in body_rows]
+    if len(body_rows) >= 2 and all(names):                       # a first column that names things we have an icon for (record section 42)
+        for r, nm in zip(body_rows, names):
+            r["icon"] = nm
+        table = dict(table, rows=rows, indent=ICON_D + 12)
+    else:
+        table = dict(table, rows=rows)
     room_w, room_h = ROOM["x1"] - ROOM["x0"], ROOM["y1"] - ROOM["y0"]
     chosen = None
     for size in (18, 17, 16, 15, 14):
@@ -222,14 +235,14 @@ def build_table(table, index, page_title, notes):
         x0, y0 = ROOM["x0"] + (room_w - total_w) / 2, ROOM["y0"] + max((room_h - height) / 2, 0)
         y, laid = y0, []
         for r in header + chunk:
-            laid.append({"y": y, "h": r["h"], "head": r["head"], "cells": r["cells"]})
+            laid.append({"y": y, "h": r["h"], "head": r["head"], "cells": r["cells"], "icon": r.get("icon")})
             y += r["h"]
         fid = f"table-{index:02d}" + (f"-part{p}" if len(parts) > 1 else "")
         out.append({"id": fid, "kind": "table", "table": index, "part": p if len(parts) > 1 else 0, "parts": len(parts),
                     "label": table.get("label", ""), "title": table.get("heading", "") or table.get("caption", ""),
                     "caption": table.get("lead", ""), "emphasis": table.get("emphasis", []), "section": page_title,
                     "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1],
-                    "x": x0, "y": y0, "w": total_w, "h": height, "widths": widths, "size": size, "head_size": head_size, "rows": laid,
+                    "indent": table.get("indent", 0), "x": x0, "y": y0, "w": total_w, "h": height, "widths": widths, "size": size, "head_size": head_size, "rows": laid,
                     "summary": f"{len(table['rows'])} rows x {len(widths)} columns" + (f", part {p} of {len(parts)}" if len(parts) > 1 else "")})
     if len(parts) > 1:
         notes.append(f"table-{index:02d}: split into {len(parts)} parts (too tall for one frame at the smallest text size, 14 px); each part repeats the header row.")
@@ -243,6 +256,8 @@ def restyle_table(fig, scale=1.0, delta=0, room=ROOM):
     notes = []
     texts = [[" ".join(lines) for lines in r["cells"]] for r in fig["rows"]]
     heads = [r["head"] for r in fig["rows"]]
+    icon_of = [r.get("icon") for r in fig["rows"]]
+    indent = fig.get("indent", 0)
     room_w, room_h = room["x1"] - room["x0"], room["y1"] - room["y0"]
 
     def lay(s, d):
@@ -250,10 +265,13 @@ def restyle_table(fig, scale=1.0, delta=0, room=ROOM):
         total = min(sum(fig["widths"]) * s, room_w)
         widths = [w * total / sum(fig["widths"]) for w in fig["widths"]]
         rows = []
-        for cells, is_head in zip(texts, heads):
-            lines = [_wrap(t, head if is_head else size, CAPS_EM if is_head else MONO_EM, w - 24) for t, w in zip(cells, widths)]
+        for cells, is_head, icon in zip(texts, heads, icon_of):
+            lines = [_wrap(t, head if is_head else size, CAPS_EM if is_head else MONO_EM, w - 24 - (indent if ci == 0 and not is_head else 0))
+                     for ci, (t, w) in enumerate(zip(cells, widths))]
             h = max(len(c) for c in lines) * (head * 1.4 if is_head else size * 1.45) + 24
-            rows.append({"head": is_head, "cells": lines, "h": h, "pad": 12})
+            if indent and not is_head:
+                h = max(h, ICON_D + 24)
+            rows.append({"head": is_head, "cells": lines, "h": h, "pad": 12, "icon": icon})
         want = fig["h"] * s
         have = sum(r["h"] for r in rows)
         if have < want:                                               # the extra height is shared as padding above and below the text
@@ -419,10 +437,12 @@ def build_callouts(sec, index, page_title, notes):
                "highlight": edit_words.problem_phrase(title),
                "summary": f"{len(beats)} call-outs" + (", 1 closing paragraph" if thread else "")}
     statements = []
+    tables_in = [i for i, f in enumerate(flow) if f["type"] == "table"]
     for n, c in enumerate(plain, 1):
         statements.append({"id": f"statement-{index:02d}{'' if len(plain) == 1 else chr(96 + n)}", "kind": "statement", "label": c["label"], "title": c["label"], "caption": "",
                            "emphasis": [], "section": page_title, "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "text": c["body"],
                            "highlight": edit_words.problem_phrase(c["body"]) if re.search(r"problem", c["label"], re.I) else None, "support_label": c.get("figure", ""),
+                           "table_before": sec.get("heading", "") if len(tables_in) == 1 and tables_in[0] < next(i for i, f in enumerate(flow) if f["type"] == "callout" and f["label"] == c["label"] and f["body"] == c["body"]) else "",
                            "summary": f'"{c["label"]}", {len(c["body"].split())} words'})
     return fig, statements
 
@@ -438,6 +458,30 @@ def link_statement_support(html_figures, figures):
         if hit:
             st["support"] = hit["id"]
             st["summary"] += f', with {hit.get("label") or hit["id"]}'
+
+
+def link_sequences(html_figures):
+    """A section that has one table and then a statement backed by a figure becomes one clip (record section 42): the table, the statement,
+    the figure, in the page's order. The sequence replaces the table clip and the statement clip in the list."""
+    out = list(html_figures)
+    for st in html_figures:
+        heading = st.pop("table_before", "") if st.get("kind") == "statement" else ""
+        if not heading or not st.get("support"):
+            continue
+        tables = [f for f in out if f.get("kind") == "table" and f.get("title") == heading and not f.get("part")]
+        if len(tables) != 1:
+            continue
+        tb = tables[0]
+        title = re.sub(r"^\s*\d+\s*[.\u00b7:\-\u2014\u2013]?\s*", "", heading).strip() or heading
+        n = int(re.search(r"-(\d+)", st["id"]).group(1))
+        seq = {"id": f"sequence-{n:02d}", "kind": "sequence", "label": heading, "title": title, "caption": "", "emphasis": [], "section": st["section"],
+               "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "stages": [tb, st],
+               "summary": f'{tb["summary"]}, then "{st["label"]}", then its figure'}
+        out = [f for f in out if f is not tb and f is not st]
+        out.append(seq)
+    for f in out:
+        f.pop("table_before", None)
+    return out
 
 
 def link_callout_people(figures):

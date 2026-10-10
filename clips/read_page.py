@@ -387,6 +387,7 @@ def read(html, measured=None):
         htmlparts.link_profile_colours(html_figures, figures)
         htmlparts.link_callout_people(html_figures)
         htmlparts.link_statement_support(html_figures, figures)
+        html_figures = htmlparts.link_sequences(html_figures)
         figures.extend(html_figures)
     return {"theme": theme(html), "figures": figures, "notes": notes, "listed": listed}
 

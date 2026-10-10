@@ -417,3 +417,31 @@ class StatementSupport(unittest.TestCase):
         _, sts = htmlparts.build_callouts(self.sec(""), 2, "SLUDGE", [])
         htmlparts.link_statement_support(sts, [{"id": "figure-03", "label": "Fig. 3.1", "steps": []}])
         self.assertNotIn("support", sts[0])
+
+
+class TableIconsAndSequence(unittest.TestCase):
+    def table(self, names):
+        rows = [{"cells": ["System", "Function"], "head": True, "widths": [200, 300]}]
+        rows += [{"cells": [n, "does a thing"], "head": False, "widths": [200, 300]} for n in names]
+        return {"rows": rows, "heading": "04 As-Is Architecture", "label": "", "lead": "", "emphasis": [], "caption": ""}
+
+    def test_first_column_gets_icons_when_every_row_has_one(self):
+        figs = htmlparts.build_table(self.table(["Member App", "Contact Centre CRM", "Core Banking Platform", "QA Sampling Tool"]), 3, "SLUDGE", [])
+        icons_ = [r["icon"] for r in figs[0]["rows"] if not r["head"]]
+        self.assertEqual(icons_, ["device-mobile", "headset", "bank", "magnifying-glass"])
+        self.assertGreater(figs[0]["indent"], 0)
+
+    def test_no_icons_when_one_row_has_none(self):
+        figs = htmlparts.build_table(self.table(["Member App", "Zzz Thing"]), 3, "SLUDGE", [])
+        self.assertEqual(figs[0]["indent"], 0)
+
+    def test_table_statement_and_figure_become_one_sequence(self):
+        table = htmlparts.build_table(self.table(["Member App", "Core Banking"]), 3, "SLUDGE", [])
+        sec = {"heading": "04 As-Is Architecture", "kicker": "", "flow": [
+            {"type": "table"}, {"type": "callout", "plain": False, "label": "The finding", "body": "Nothing reads anything.", "color": "rgb(176, 56, 32)", "figure": "Fig. 4.1"}]}
+        _, sts = htmlparts.build_callouts(sec, 3, "SLUDGE", [])
+        htmlparts.link_statement_support(sts, [{"id": "figure-04", "label": "Fig. 4.1", "steps": []}])
+        out = htmlparts.link_sequences(table + sts)
+        self.assertEqual([f["kind"] for f in out], ["sequence"])
+        self.assertEqual([s["kind"] for s in out[0]["stages"]], ["table", "statement"])
+        self.assertEqual(out[0]["title"], "As-Is Architecture")

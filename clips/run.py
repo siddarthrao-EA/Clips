@@ -221,11 +221,11 @@ def work(link, name, *addresses):
         for number, position, path, page in read:
             page["groups"], page["project"] = groups, name
             json.dump(page, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-        extra = [(f["file"], f) for _, _, _, page in read for f in page["figures"] if f.get("kind") in ("cards", "table", "simulation", "intro", "profiles", "callouts", "statement")]
+        extra = [(f["file"], f) for _, _, _, page in read for f in page["figures"] if f.get("kind") in ("cards", "table", "simulation", "intro", "profiles", "callouts", "statement", "sequence")]
         if extra:
             extra_files = approve_parts(here, extra, unbuilt, step, notes)
             for number, position, path, page in read:
-                page["figures"] = [f for f in page["figures"] if f.get("kind") not in ("cards", "table", "simulation", "intro", "profiles", "callouts", "statement") or f["file"] in extra_files]
+                page["figures"] = [f for f in page["figures"] if f.get("kind") not in ("cards", "table", "simulation", "intro", "profiles", "callouts", "statement", "sequence") or f["file"] in extra_files]
                 json.dump(page, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
             read = [r for r in read if r[3]["figures"]]
         status["figures"] = [f["file"] for _, _, _, page in read for f in page["figures"]]

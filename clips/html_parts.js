@@ -107,8 +107,9 @@
   document.querySelectorAll('section').forEach(sec => {
     if (!shown(sec) || sec.closest('[data-clip="skip"]')) return;
     const flow = [];
-    sec.querySelectorAll('.callout, .body-text').forEach(e => {
+    sec.querySelectorAll('.callout, .body-text, table').forEach(e => {
       if (!shown(e) || e.closest('.sim-box') || e.closest('[data-clip="skip"]')) return;
+      if (e.tagName === 'TABLE') { flow.push({type: 'table'}); return; }
       if (e.classList.contains('callout')) {
         const lab = e.querySelector('[class*="label"]'), body = e.querySelector('[class*="body"]');
         if (!lab || !body) return;
