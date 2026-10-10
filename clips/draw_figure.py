@@ -26,7 +26,7 @@ SIM = {"intro_s": 1.0, "light_s": 0.5, "pulse_s": 0.2, "pulse": 1.07, "desc_s": 
 INTRO = {"title_s": 1.3, "grow_s": 0.5, "expansion_s": 0.8, "hold_s": 1.2, "move_s": 1.0, "scale": 0.75, "top_to": 90,
          "panel_s": 0.6, "stat_s": 1.0, "stat_stagger_s": 0.4}      # the project intro clip as Siddarth approved it on 2026-10-10, without the byline (record section 36)
 PROFILES = {"title_s": 1.3, "grow_s": 0.5, "icon_s": 0.5, "head_s": 0.4, "row_s": 0.5, "flag_s": 0.4, "hold_s": 1.2, "mini_s": 0.5,
-            "board_s": 0.9, "board_lag": 0.12}      # profile clips: first version, to be confirmed on a real clip (record section 38)
+            "board_s": 0.9, "board_lag": 0.12}      # profile clips as Siddarth approved them on 2026-10-10 (record sections 38 and 39)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture

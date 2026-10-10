@@ -485,3 +485,7 @@ After watching the first intro clip (section 36) Siddarth said: "give the byline
 **How it is read:** a card group in which every card has a head (name, role) and at least two fields that start with a short bold label is a group of profiles (not plain cards). The clip name and title come from the group's own heading ("Internal Stakeholders"), not the section tagline.
 Checked 2026-10-10 in a scratch environment with the real fonts: the real SLUDGE page read in a browser (7 and 4 people, all icons found, colours linked to Fig 2.1); the last frame of both clips; 68 unit tests pass. **Not tested:** the full motion watched in Resolve (a render of both clips was made for him); on the real Surface and Mac; a profile whose text is longer than the frame at 22 px; more than 8 people (the board column would be tight).
 
+## 39. The two profile clips approved as presented (2026-10-10)
+
+Siddarth watched `page01_profiles01_internal-stakeholders` (41.8 s) and `page01_profiles02_customer-personas` (24.5 s), drawn in a scratch environment, and said: "both clips are just perfect." So section 38 is approved as drawn, with nothing changed: the beats, the board column, the growth into the full board, the Fig 2.1 group colours, the Phosphor role icons and the 28 px field text. The timings are the approved constants `PROFILES` (do not change them without a new approval on a real clip). **Not yet seen:** the same clips made by the Surface and delivered to the Mac.
+
