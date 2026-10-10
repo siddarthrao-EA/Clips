@@ -625,6 +625,10 @@ class Figure(Scene):
         """A grid of big numbers with their labels (record section 50); if a figure backs them, the numbers then shrink and move up and the figure builds
         below, as with a statement (section 41)."""
         stats = fig["stats"]
+        if fig.get("support"):                           # numbers with a chart that compares them: the red family is the house orange, the others mint, in the numbers and in the chart (record section 51)
+            for st_ in stats:
+                if st_["key"] != look.NEUTRAL_KEY:
+                    GROUPS[st_["key"]] = 1 if look.is_red_family(st_["key"]) else "mint-solid"
         n, GAP = len(stats), 48
         w = (1728 - (n - 1) * GAP) / n
         TOP = 380

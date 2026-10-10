@@ -106,6 +106,15 @@ def group_keys(figure):
                 yield key_of(text["fill"])
 
 
+def is_red_family(key):
+    """A red or coral colour (the page's 'cost of inaction' colour): hue near red, clearly saturated."""
+    rgb = _rgb(key)
+    if not rgb:
+        return False
+    h, s, v = colorsys.rgb_to_hsv(*rgb)
+    return (h * 360 <= 18 or h * 360 >= 345) and s >= 0.55 and v >= 0.4
+
+
 def assign_groups(pages):
     """{colour: slot number} for a whole project, by order of first appearance across its pages (they are given in order).
     Neutral is not a group. Returns (groups, how many groups there are)."""
@@ -118,9 +127,14 @@ def assign_groups(pages):
     return groups
 
 
+MINT_SOLID = {"fill": "#2f7a54", "edge": "#8fd1a3", "name": INK, "sub": "#d4efdc"}      # the mint as strong as the orange, for a pair that is compared (record section 51)
+
+
 def style_of(groups, key):
     if key == NEUTRAL_KEY or key not in groups:
         return NEUTRAL
+    if groups[key] == "mint-solid":
+        return MINT_SOLID
     return SLOTS[groups[key] % len(SLOTS)]
 
 
