@@ -52,3 +52,11 @@ Siddarth and Claude go one content type at a time. Done and approved so far: the
 9. `pkill -f "pattern"` over SSH kills its own command; write `[c]lips.run`.
 10. A healthy ping to the router does not prove a healthy link; time a 5 MB transfer.
 11. A scratch test without the house fonts gives different text widths; test with the real fonts.
+
+
+## End of the design session of 2026-10-10 (what is next)
+
+- **Everything designed in this session is in `main`** (decision record sections 35 to 52, `docs/source-document-structure.md`). None of the new clips (intro, profiles, call-outs, statements, section clips, stories, chain, success metrics, cost analysis, deck) has been drawn by the Surface yet; all were checked in a scratch environment with the real fonts.
+- **Next task:** a full SLUDGE run on the real machines. Before it: pull on the Mac, send the code to the Surface, check the Wi-Fi with the 5 MB test (record section 22 area), and add three attributes to the SLUDGE page: `data-clip="statement"` on the "Read twice" and "Combined exposure estimate" call-outs of section 05, and `data-clip="text"` on the "Override rate..." paragraph of section 09. Without them sections 05 and 09 give a beats clip and separate clips.
+- **Not tested at all:** `run.py` end to end with the new clip kinds (the approval list `parts.txt`, naming, collecting), the time and heat of the long clips on the Surface (stories 58 s, chain 60 s, deck 49 s), the ProRes master of those clips.
+- **Still open:** Roadmap, ADRs and Objection Handling (no designed clip), 28 px minimum text rule against Clips' 14 to 20 px, the Surface Wi-Fi may degrade again, the constants of `CHAIN` locked, `DECK`, `STORIES` locked, `SEQUENCE` locked, the Stakeholder Deck and Success Metrics motion to be confirmed on the Surface.
