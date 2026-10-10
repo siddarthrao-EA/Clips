@@ -53,6 +53,8 @@
 
 ## 5. Drawings (existing, records 16 and following)
 
+- **Vertical text** in a band: write it as `transform="rotate(-90 x y)"` on the `text` inside the band's `rect`, and it is drawn along the band (record section 48). Only quarter turns are read.
+
 - Inline `svg` with a `figure-label` ("Fig. 3.1, Title") and an optional `figure-sublabel`. Text inside the drawing is real `text`, not outlines. A drawing with fewer than two shapes is left out.
 - Colour the shapes with colours the page already uses; the same colour means the same group in every clip of the project.
 
@@ -68,6 +70,7 @@
 
 - A group of boxes (same tag and class, three or more), each with: the **step number** (`01`), the **name**, then **who owns it** (the owner text may carry decision-record references like `ADR-01, 07`; they are not drawn). Put them first in their section, then the section's drawings (`svg` with a `figure-label`) in the order you want them. All of it becomes one clip; if a user-stories section with a story map comes before, the clip starts from that map.
 - A figure that is not meant for the clip goes under `data-clip="skip"`. Text between the figures (the h3 headings and paragraphs) is not drawn.
+- In such a clip the last drawing's boxes that are named like the steps (for example "Ingest Agent") are highlighted one after the other once the drawing is complete: name the boxes the same as the steps.
 - The bottom 27 % of such a clip is kept empty for text you add later in Resolve.
 
 ## Open (not designed yet, so no rule yet)

@@ -32,7 +32,7 @@ STATEMENT = {"line_s": 0.7, "mark_s": 0.4, "rule_s": 0.35, "hold_s": 1.2, "move_
 SEQUENCE = {"out_s": 0.8, "drift": 0.25}      # a section clip that chains table, statement and figure: the table leaves upward before the statement (record section 42, to be confirmed)
 STORIES = {"hold_s": 0.8, "title_s": 1.3, "grow_s": 0.9, "dim": 0.18, "dim_s": 0.35, "line_s": 0.5, "read_base_s": 1.0, "read_per_char_s": 0.015, "back_s": 0.9, "chip_s": 0.4,
            "ac_s": 0.6, "fade_s": 0.8, "col_s": 0.6, "fly_s": 0.9, "fly_lag": 0.12, "icon_s": 0.4, "end_s": 0.5}      # the user-story clip: first version, to be confirmed on a real clip (record section 46)
-CHAIN = {"title_s": 1.3, "hold_s": 0.8, "morph_s": 1.1, "text_s": 0.5, "hl_s": 0.4, "hl_hold_s": 1.0}      # a section clip that starts from the story map and goes through the pipeline of agents (record section 47, to be confirmed)
+CHAIN = {"title_s": 1.3, "hold_s": 0.8, "morph_s": 1.1, "text_s": 0.5, "hl_s": 0.4, "hl_hold_s": 1.0, "agent_hold_s": 1.0, "agent_hl_s": 0.35, "agent_each_s": 0.8}      # a section clip that starts from the story map and goes through the pipeline of agents (record section 47, to be confirmed)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
@@ -822,6 +822,10 @@ class Figure(Scene):
             frame = VGroup(fill, edge)
             if not texts:
                 return frame, [frame]
+            if len(texts) == 1 and texts[0].get("rotate"):          # a vertical band: its text runs along it, as on the page (record section 48)
+                along = fit(texts[0]["text"].upper(), min(bump(texts[0]["text"], 17), wpx * 0.42), style["name"], look.DISPLAY, True, hpx - 24, "box")
+                along.rotate(-texts[0]["rotate"] * np.pi / 180).move_to(at_px(cx, cy))
+                return frame, [frame, along]
             avail = wpx - 24
             name = fit(texts[0]["text"].upper(), bump(texts[0]["text"], 17), style["name"], look.DISPLAY, True, avail, "box")
             subs = [fit(t["text"], bump(t["text"], 14), style["sub"], look.MONO, False, avail, "box") for t in texts[1:]]
@@ -1406,6 +1410,33 @@ class Figure(Scene):
             self.play(amount.animate.set_value(1), run_time=FOCUS["dim_s"], rate_func=EVEN)
             self.wait(FOCUS["hold_s"])
             self.play(amount.animate.set_value(0), run_time=FOCUS["lift_s"], rate_func=EVEN)
+        if FIG.get("highlight_names") and box_mobs:                # the drawing holds, then each named container takes the red/orange in turn (record section 48)
+            box_steps = [st for st in FIG["steps"] if st["kind"] == "box"]
+            wanted = {re.sub(r"\s+", " ", n_).strip().lower(): None for n_ in FIG["highlight_names"]}
+            found = {}
+            for st, (r_, mob_) in zip(box_steps, box_mobs):
+                nm_ = re.sub(r"\s+", " ", st["texts"][0]["text"]).strip().lower() if st["texts"] else ""
+                if nm_ in wanted and nm_ not in found:
+                    found[nm_] = (st, mob_)
+            self.wait(CHAIN["agent_hold_s"])
+            previous = None
+            for n_ in FIG["highlight_names"]:
+                hit = found.get(re.sub(r"\s+", " ", n_).strip().lower())
+                if hit is None:
+                    note(f'{FIG["id"]}: no box named "{n_}" in this drawing; it is not highlighted.')
+                    continue
+                st, mob_ = hit
+                anims = [mob_[0][0].animate.set_fill(look.VERM_DARK, opacity=1), mob_[0][1].animate.set_stroke(look.VERM, width=stroke(2.5))]
+                anims += [m_.animate.set_color(look.INK) for m_ in mob_[1:]]
+                if previous is not None:
+                    anims += previous
+                self.play(*anims, run_time=CHAIN["agent_hl_s"], rate_func=EVEN)
+                sty = style_for(st["rect"]["stroke"], st["rect"]["fill"])
+                previous = [mob_[0][0].animate.set_fill(sty["fill"], opacity=1), mob_[0][1].animate.set_stroke(sty["edge"], width=stroke(1 if sty is look.NEUTRAL else 2))]
+                previous += [mob_[1].animate.set_color(sty["name"])] + ([m_.animate.set_color(sty["sub"]) for m_ in mob_[2:]])
+                self.wait(CHAIN["agent_each_s"])
+            if previous:
+                self.play(*previous, run_time=CHAIN["agent_hl_s"], rate_func=EVEN)
         if EMBED:
             return
         self.wait(MOTION["hold_s"])

@@ -466,3 +466,20 @@ class MarkedStatements(unittest.TestCase):
         out = htmlparts.link_sequences(table + sts)
         self.assertEqual([f["kind"] for f in out], ["sequence"])
         self.assertEqual([s["kind"] for s in out[0]["stages"]], ["table", "statement", "statement"])
+
+
+class ChainHighlights(unittest.TestCase):
+    def test_pipeline_drops_adr_references_and_the_last_drawing_names_the_agents(self):
+        group = {"heading": "07 Proposed Design", "cards": [
+            {"blocks": [{"text": "01"}, {"text": "Ingest Agent"}, {"text": "Paisawala · ADR-01, 07"}]},
+            {"blocks": [{"text": "02"}, {"text": "Detection Agent"}, {"text": "Vetter · ADR-02, 09"}]},
+            {"blocks": [{"text": "03"}, {"text": "Manager Agent"}, {"text": "Trustwell · ADR-08"}]}]}
+        boxes = htmlparts.pipeline_boxes(group)
+        self.assertEqual([b["owner"] for b in boxes], ["Paisawala", "Vetter", "Trustwell"])
+        pf = htmlparts.build_pipeline(group, boxes, 8, "SLUDGE")
+        drawings = [{"id": "figure-06", "section": "07 Proposed Design", "label": "Fig. 7.1"}, {"id": "figure-07", "section": "07 Proposed Design", "label": "Fig. 7.2"}]
+        out = htmlparts.link_chains([pf], drawings)
+        stages = out[0]["stages"]
+        self.assertEqual([s["id"] for s in stages], ["pipeline-08", "figure-06", "figure-07"])
+        self.assertNotIn("highlight_names", stages[1])
+        self.assertEqual(stages[2]["highlight_names"], ["Ingest Agent", "Detection Agent", "Manager Agent"])

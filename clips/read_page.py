@@ -284,6 +284,9 @@ def figure(svg, index, styles=None, problems=None):
                  "font": str(a.get("font-family", "")).split(",")[0].strip().strip("'\"")}
             if t["fill"] == "none":
                 t["fill"] = "#000000"
+            m_ = re.search(r"rotate\(\s*(-?[\d.]+)", str(tag.get("transform", ""))) if tag is not None else None
+            if m_ and round(abs(float(m_.group(1)))) % 180 == 90:                 # text written along a vertical band (record section 48)
+                t["rotate"] = -90 if round(float(m_.group(1))) in (-90, 270) else 90
             r = open_rect
             inside = r and r["x"] <= t["x"] <= r["x"] + r["w"] and r["y"] <= t["y"] <= r["y"] + r["h"]
             if inside and steps[-1]["kind"] == "box":

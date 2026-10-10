@@ -474,7 +474,7 @@ def link_chains(html_figures, drawings):
         start = max(before, key=lambda f: num(f["label"]))["id"] if before else None
         n = num(pf["label"]) or int(re.search(r"-(\d+)", pf["id"]).group(1))
         seq = {"id": f"chain-{n:02d}", "kind": "sequence", "label": pf["label"], "title": pf["title"], "caption": "", "emphasis": [], "section": pf["section"],
-               "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "stages": [pf] + [dict(d) for d in mine], "start_from": start, "room_bottom": ROOM_FREE_BOTTOM,
+               "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "stages": [pf] + [dict(d) for d in mine[:-1]] + [dict(mine[-1], highlight_names=[b["name"] for b in pf["boxes"]])], "start_from": start, "room_bottom": ROOM_FREE_BOTTOM,
                "summary": f'{pf["summary"]}, then ' + ", then ".join(d.get("label") or d["id"] for d in mine) + (f", starting from the story map ({start})" if start else "")}
         out = [f for f in out if f is not pf]
         out.append(seq)
