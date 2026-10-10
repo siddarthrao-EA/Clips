@@ -12,6 +12,7 @@ Manim clips for DaVinci Resolve and delivers them to `~/Movies/Clips/<page name>
 
 - Clips is independent. It shares nothing with the Content Factory. Do not read, use or ask about factory files or
   the `factory` command. The HP machine is not used: never connect to it or send it anything.
+- **Exception, 2026-10-10:** Siddarth asked for a read-only look at the repos `Content-Factory` and `DataDomine` for design ideas (cards, tables, icons, charts, how content maps to clips). Clips may learn from them and adopt ideas in its own style; no file or code of theirs is used at runtime, and the HP is never touched (record section 35).
 - Manim only. HyperFrames is not used (rejected twice). Free and open source parts only.
 - If Siddarth's message seems to change the scope written here, ask one short question ("is the plan in
   docs/state.md still the plan?") before anything else. Do not research the other thing first.
