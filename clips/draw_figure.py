@@ -28,7 +28,7 @@ INTRO = {"title_s": 1.3, "grow_s": 0.5, "expansion_s": 0.8, "hold_s": 1.2, "move
 PROFILES = {"title_s": 1.3, "grow_s": 0.5, "icon_s": 0.5, "head_s": 0.4, "row_s": 0.5, "flag_s": 0.4, "hold_s": 1.2, "mini_s": 0.5,
             "board_s": 0.9, "board_lag": 0.12}      # profile clips as Siddarth approved them on 2026-10-10 (record sections 38 and 39)
 CALLOUTS = {"badge_s": 0.5, "head_s": 0.4, "label_s": 0.4, "line_s": 0.5, "hold_base_s": 1.5, "hold_per_char_s": 0.01, "out_s": 0.5, "arrow_s": 0.6}
-STATEMENT = {"line_s": 0.7, "mark_s": 0.4, "rule_s": 0.35, "hold_s": 1.2, "move_s": 1.0, "scale": 0.7, "top_to": 240, "cap_s": 0.5}      # call-out and statement clips: first version, to be confirmed on a real clip (record section 40)
+STATEMENT = {"line_s": 0.7, "mark_s": 0.4, "rule_s": 0.35, "hold_s": 1.2, "move_s": 1.0, "scale": 0.7, "top_to": 240}      # call-out and statement clips: first version, to be confirmed on a real clip (record section 40)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
@@ -923,12 +923,8 @@ class Figure(Scene):
                 self.play(block.animate.scale(sc, about_point=at_px(96, top)).shift(UP * (top - top_to) * U),
                           run_time=STATEMENT["move_s"], rate_func=EVEN)
                 bottom = top_to + (rule_y + 10 - top) * sc
-                cap_text = re.sub(r"\s+", " ", support.get("label") or support.get("title") or "").upper()
-                cap = VGroup(txt("/", 18, look.VERM), txt(cap_text, 18, look.SUB)).arrange(buff=12 * U)
-                cap.move_to(at_px(96, bottom + 40), aligned_edge=LEFT)
-                self.play(FadeIn(cap, shift=RIGHT * 0.06), run_time=STATEMENT["cap_s"], rate_func=EVEN)
                 saved = (FIG, ROOM, KIND)
-                FIG, ROOM, EMBED, KIND = support, {"x0": 96, "y0": int(bottom + 70), "x1": 1824, "y1": 960}, True, "drawing"
+                FIG, ROOM, EMBED, KIND = support, {"x0": 96, "y0": int(bottom + 40), "x1": 1824, "y1": 960}, True, "drawing"
                 try:
                     self.construct()
                 finally:
