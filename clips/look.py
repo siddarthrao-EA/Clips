@@ -81,7 +81,7 @@ def group_keys(figure):
         return
     if figure.get("kind") in ("statement", "sequence"):
         return
-    if figure.get("kind") == "profiles":
+    if figure.get("kind") in ("profiles", "stories"):
         for person in figure["people"]:
             yield person["key"]
         return

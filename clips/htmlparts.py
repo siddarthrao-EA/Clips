@@ -376,6 +376,64 @@ def build_profiles(group, index, page_title, notes):
             "summary": f"{len(people)} people, {min(len(p['fields']) for p in people)} to {max(len(p['fields']) for p in people)} fields each"}
 
 
+STORY_ID = re.compile(r"^\s*([A-Za-z]{1,5}-\d+)\s*[\u00b7|:\u2014\u2013-]\s*(.+)$")
+ANY_ID = re.compile(r"\b[A-Za-z]{1,5}-\d+\b")
+
+
+def story_cards(group):
+    """[{id, name, text, ac}] when every card of the group is a user story (an id and a name, the story, then an AC line), else None."""
+    out = []
+    for c in group["cards"]:
+        b = [x["text"] for x in c["blocks"]]
+        m = STORY_ID.match(b[0]) if b else None
+        if not m or len(b) < 3 or not re.match(r"(?i)^AC\b", b[-1]):
+            return None
+        out.append({"id": m.group(1).upper(), "name": m.group(2).strip(), "text": " ".join(b[1:-1]), "ac": b[-1]})
+    return out if len(out) >= 2 else None
+
+
+def build_stories(group, stories, index, page_title, notes):
+    """The user-story clip (record section 46): a board of the people, each story told by its person, and the page's story map assembled from the numbers."""
+    stages = []
+    for box in (group.get("figure") or {}).get("boxes", []):
+        ids = [i.upper() for t in box for i in ANY_ID.findall(t)]
+        texts = [t for t in box if not ANY_ID.search(t)]
+        if ids and texts:
+            stages.append({"name": texts[0], "ids": ids, "owner": texts[-1] if len(texts) > 1 else ""})
+    heading = re.sub(r"^\s*\d+\s*[.\u00b7:\-\u2014\u2013]?\s*", "", group.get("heading", "")).strip() or group.get("heading", "") or "User stories"
+    if not stages:
+        notes.append(f"stories-{index:02d}: no story map (a figure of boxes naming the stories) follows the stories on the page; the clip ends on the board.")
+    return {"id": f"stories-{index:02d}", "kind": "stories", "label": group.get("heading", ""), "title": heading, "caption": "", "emphasis": [], "section": page_title,
+            "steps": [], "not_drawn": [], "viewbox": [0, 0, 1, 1], "stories": stories, "stages": stages, "people": [], "board_title": "",
+            "summary": f"{len(stories)} stories" + (f", story map in {len(stages)} stages" if stages else "")}
+
+
+def link_story_people(figures, notes):
+    """Each story is told by a person of the profile board it belongs to: the profiles clip whose people carry the most of the story names. The board
+    (people, colours, icons, title) is taken from that clip, so the stories clip starts where the profiles clip ends."""
+    boards = [f for f in figures if f.get("kind") == "profiles"]
+    for fig in figures:
+        if fig.get("kind") != "stories":
+            continue
+        best, hits = None, 0
+        for b in boards:
+            names = [_tokens(p["name"]) for p in b["people"]]
+            n = sum(1 for st in fig["stories"] if any(_tokens(st["name"]) & t and len(_tokens(st["name"]) & t) >= min(2, len(t)) for t in names))
+            if n > hits:
+                best, hits = b, n
+        if best is None:
+            notes.append(f'{fig["id"]}: no profiles board holds the people of these stories; the stories clip is not drawn.')
+            fig["skip"] = True
+            continue
+        fig["people"], fig["board_title"] = best["people"], best["title"] or best["label"]
+        for st in fig["stories"]:
+            toks = _tokens(st["name"])
+            st["person"] = next((i for i, p in enumerate(best["people"]) if toks & _tokens(p["name"]) and len(toks & _tokens(p["name"])) >= min(2, len(_tokens(p["name"])))), None)
+            if st["person"] is None:
+                notes.append(f'{fig["id"]}: {st["id"]} ({st["name"]}) is not on the profile board; its story is not drawn.')
+    return [f for f in figures if not f.get("skip")]
+
+
 def link_profile_colours(figures, drawings):
     """Each person gets the colour group of the box with their name in a drawing of the page (SLUDGE: the relationship map, Fig 2.1), if there is one;
     otherwise the colour of their role tag stays."""
@@ -558,7 +616,13 @@ def build(parts, notes):
     page_title = re.split(r"\s+[—–-]\s+", (parts.get("title") or "").strip())[0]
     figures, listed = [], []
     profile_n = 0
+    story_n = 0
     for n, group in enumerate(parts.get("cards", []), 1):
+        stories = story_cards(group)
+        if stories:
+            story_n += 1
+            figures.append(build_stories(group, stories, story_n, page_title, notes))
+            continue
         if len(group["cards"]) >= 2 and all(c.get("profile") for c in group["cards"]):
             profile_n += 1
             fig = build_profiles(group, profile_n, page_title, notes)

@@ -189,7 +189,21 @@
     const rects = members.map(m => page(m.getBoundingClientRect()));
     const ux = Math.min(...rects.map(r => r.x)), uy = Math.min(...rects.map(r => r.y));
     const ur = Math.max(...rects.map(r => r.x + r.w)), ub = Math.max(...rects.map(r => r.y + r.h));
-    return Object.assign({rect: {x: ux, y: uy, w: ur - ux, h: ub - uy}, all: wantsAll(parent) || members.some(wantsAll),
+    // the figure right after the group (a user-story section ends with its story map): its label and the repeated boxes with their lines
+    let figure = null;
+    const nxt = members[members.length - 1].nextElementSibling;
+    if (nxt && nxt.classList.contains('figure') && shown(nxt)) {
+      const lab = nxt.querySelector('.figure-label'), body = nxt.querySelector('.figure-body') || nxt;
+      const repeat = root => {
+        const kids = [...root.children].filter(shown);
+        if (kids.length >= 2 && kids.every(k => k.tagName === kids[0].tagName && k.className === kids[0].className && norm(k.textContent))) return kids;
+        for (const k of kids) { const r = repeat(k); if (r) return r; }
+        return null;
+      };
+      const boxes = repeat(body);
+      figure = {label: lab ? textOf(lab) : '', boxes: boxes ? boxes.map(b => blocksOf(b).map(x => x.text)) : []};
+    }
+    return Object.assign({figure, rect: {x: ux, y: uy, w: ur - ux, h: ub - uy}, all: wantsAll(parent) || members.some(wantsAll),
       cards: members.map((m, i) => { const c = getComputedStyle(m); return {rect: rects[i], blocks: blocksOf(m), profile: profileOf(m), bg: c.backgroundColor,
         borderTop: [c.borderTopColor, px(c.borderTopWidth)], borderLeft: [c.borderLeftColor, px(c.borderLeftWidth)]}; })}, around(members[0]));
   });

@@ -30,6 +30,8 @@ PROFILES = {"title_s": 1.3, "grow_s": 0.5, "icon_s": 0.5, "head_s": 0.4, "row_s"
 CALLOUTS = {"badge_s": 0.5, "head_s": 0.4, "label_s": 0.4, "line_s": 0.5, "hold_base_s": 1.5, "hold_per_char_s": 0.01, "out_s": 0.5, "arrow_s": 0.6}
 STATEMENT = {"line_s": 0.7, "mark_s": 0.4, "rule_s": 0.35, "hold_s": 1.2, "move_s": 1.0, "scale": 0.7, "top_to": 240}      # call-out and statement clips: first version, to be confirmed on a real clip (record section 40)
 SEQUENCE = {"out_s": 0.8, "drift": 0.25}      # a section clip that chains table, statement and figure: the table leaves upward before the statement (record section 42, to be confirmed)
+STORIES = {"hold_s": 0.8, "title_s": 1.3, "grow_s": 0.9, "dim": 0.18, "line_s": 0.5, "read_base_s": 1.0, "read_per_char_s": 0.015, "back_s": 0.9, "chip_s": 0.4,
+           "ac_s": 0.6, "fade_s": 0.8, "col_s": 0.6, "fly_s": 0.9, "fly_lag": 0.12, "icon_s": 0.4, "end_s": 0.5}      # the user-story clip: first version, to be confirmed on a real clip (record section 46)
 FOCUS = {"wait_s": 1.2, "dim_s": 0.8, "hold_s": 2.4, "lift_s": 0.8, "dim": 0.82}   # house look, first version
 EVEN, SOFT = rate_functions.ease_in_out_sine, rate_functions.ease_out_cubic
 U = config.frame_width / 1920                  # Manim units per screen pixel of the 1920 x 1080 picture
@@ -166,6 +168,59 @@ def wrap(s, px, max_w, max_lines):
     return lines if len(lines) <= max_lines else None
 
 
+def edge_of(person):
+    st = look.style_of(GROUPS, person["key"])
+    return st["edge"] if st is not look.NEUTRAL else look.INK
+
+def left_text(s_, px, colour, font, bold, avail):
+    m = base_text(s_, px, colour, font, bold)
+    if m.width / U > avail:
+        f = max(avail / (m.width / U), MIN_FIT)
+        if f == MIN_FIT:
+            note(f'{FIG["id"]}: the text "{s_[:40]}" does not fit; drawn at {int(MIN_FIT * 100)}% size.')
+        m = base_text(s_, px * f, colour, font, bold)
+    return m
+
+def icon_mob(person, d, colour):
+    path = icons.icon_path(person.get("icon"))
+    if path:
+        m = SVGMobject(path).set_fill(colour, opacity=1).set_stroke(width=0)
+        return m.scale_to_fit_height(d * 0.56 * U)
+    return txt(person["initials"], d * 0.34, colour, look.DISPLAY, True)           # a role with no icon: a circle with the initials
+
+def make_card(person, cx, cy, w, h, d, name_px, role_px, head_dy=0, text_dy=None, reserve=0):
+    """The same five parts at any size (rect, circle, icon, name, role), so a small card can grow into a big one. head_dy: the icon and the text sit this far
+    from the middle of the card; text_dy: the name's baseline relative to the middle (None: next to the icon); reserve: width kept free at the right."""
+    edge = edge_of(person)
+    left = cx - w / 2
+    rect = RoundedRectangle(corner_radius=min(14, h / 4) * U, width=w * U, height=h * U).move_to(at_px(cx, cy))
+    rect.set_fill("#101a16", opacity=1).set_stroke(edge, width=stroke(2))
+    circ = Circle(radius=d / 2 * U).move_to(at_px(left + 18 + d / 2, cy + head_dy)).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(2))
+    ic = icon_mob(person, d, edge).move_to(circ.get_center())
+    tx = left + 18 + d + 18
+    avail = w - (tx - left) - 18 - reserve
+    nm = left_text(person["name"].upper(), name_px, look.INK, look.DISPLAY, True, avail).shift(at_px(tx, cy + (head_dy - 2 if text_dy is None else text_dy)))
+    rl = left_text(person["role"], role_px, look.SUB, look.MONO, False, avail).shift(at_px(tx, cy + (head_dy if text_dy is None else text_dy + 28) + (role_px * 1.5 if text_dy is None else 0)))
+    return VGroup(rect, circ, ic, nm, rl)
+
+
+
+def board_geometry(n):
+    """The board of n cards at the end of a profiles clip (and the start of a stories clip): (card width, card height, position of card i)."""
+    cols = 2 if n <= 4 else 3
+    rows_n = -(-n // cols)
+    bw_ = (1728 - (cols - 1) * 24) / cols
+    bh_ = 190 if n > 4 else 200
+    grid_top = 250 + (700 - (rows_n * bh_ + (rows_n - 1) * 24)) / 2
+
+    def big_pos(i):
+        r, c = divmod(i, cols)
+        in_row = min(cols, n - r * cols)
+        off = (cols - in_row) * (bw_ + 24) / 2
+        return 96 + off + c * (bw_ + 24) + bw_ / 2, grid_top + r * (bh_ + 24) + bh_ / 2
+    return bw_, bh_, big_pos
+
+
 class Figure(Scene):
     def intro_scene(self):
         """The project intro (record section 36): the title, then it moves up and the strip of big numbers builds below."""
@@ -277,40 +332,6 @@ class Figure(Scene):
         n = len(people)
         X0 = 96
 
-        def edge_of(person):
-            st = look.style_of(GROUPS, person["key"])
-            return st["edge"] if st is not look.NEUTRAL else look.INK
-
-        def left_text(s_, px, colour, font, bold, avail):
-            m = base_text(s_, px, colour, font, bold)
-            if m.width / U > avail:
-                f = max(avail / (m.width / U), MIN_FIT)
-                if f == MIN_FIT:
-                    note(f'{FIG["id"]}: the text "{s_[:40]}" does not fit; drawn at {int(MIN_FIT * 100)}% size.')
-                m = base_text(s_, px * f, colour, font, bold)
-            return m
-
-        def icon_mob(person, d, colour):
-            path = icons.icon_path(person.get("icon"))
-            if path:
-                m = SVGMobject(path).set_fill(colour, opacity=1).set_stroke(width=0)
-                return m.scale_to_fit_height(d * 0.56 * U)
-            return txt(person["initials"], d * 0.34, colour, look.DISPLAY, True)           # a role with no icon: a circle with the initials
-
-        def make_card(person, cx, cy, w, h, d, name_px, role_px):
-            """The same five parts at any size (rect, circle, icon, name, role), so a small card can grow into a big one."""
-            edge = edge_of(person)
-            left = cx - w / 2
-            rect = RoundedRectangle(corner_radius=min(14, h / 4) * U, width=w * U, height=h * U).move_to(at_px(cx, cy))
-            rect.set_fill("#101a16", opacity=1).set_stroke(edge, width=stroke(2))
-            circ = Circle(radius=d / 2 * U).move_to(at_px(left + 18 + d / 2, cy)).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(2))
-            ic = icon_mob(person, d, edge).move_to(circ.get_center())
-            tx = left + 18 + d + 18
-            avail = w - (tx - left) - 18
-            nm = left_text(person["name"].upper(), name_px, look.INK, look.DISPLAY, True, avail).shift(at_px(tx, cy - 2))
-            rl = left_text(person["role"], role_px, look.SUB, look.MONO, False, avail).shift(at_px(tx, cy + role_px * 1.5))
-            return VGroup(rect, circ, ic, nm, rl)
-
         # the title, as every house title
         words = (FIG["title"] or FIG["label"]).upper().split()
         tpx = 64
@@ -373,17 +394,7 @@ class Figure(Scene):
         mh = min(76, (600 - (n - 1) * 12) / n)
         slot = lambda i: (BX + BW / 2, 300 + mh / 2 + i * (mh + 12))
         # the full board at the end
-        cols = 2 if n <= 4 else 3
-        rows_n = -(-n // cols)
-        bw_ = (1728 - (cols - 1) * 24) / cols
-        bh_ = 190 if n > 4 else 200
-        grid_top = 250 + (700 - (rows_n * bh_ + (rows_n - 1) * 24)) / 2
-
-        def big_pos(i):
-            r, c = divmod(i, cols)
-            in_row = min(cols, n - r * cols)
-            off = (cols - in_row) * (bw_ + 24) / 2
-            return X0 + off + c * (bw_ + 24) + bw_ / 2, grid_top + r * (bh_ + 24) + bh_ / 2
+        bw_, bh_, big_pos = board_geometry(n)
 
         self.play(FadeIn(title_words, shift=DOWN * 0.12), run_time=PROFILES["title_s"], rate_func=SOFT)
         self.play(GrowFromEdge(title_rect, LEFT), run_time=PROFILES["grow_s"], rate_func=EVEN)
@@ -423,7 +434,139 @@ class Figure(Scene):
         finally:
             FIG, ROOM, KIND, EMBED = saved
 
+    def stories_scene(self):
+        """User stories (record section 46): starts on the board that ends the profiles clip; each person's card grows to tell the story and goes back with the
+        story's number and acceptance criteria written on it; at the end the numbers stay while everything else fades, and they assemble into the story map."""
+        people, stories, stages = FIG["people"], FIG["stories"], FIG["stages"]
+        n = len(people)
+        bw_, bh_, big_pos = board_geometry(n)
+
+        def house_title(text):
+            words = text.upper().split()
+            tpx = 64
+            widths = [base_text(w_, tpx, look.INK, look.DISPLAY, True).width / U for w_ in words]
+            if sum(widths) + tpx * 0.34 * (len(words) - 1) > 1728:
+                tpx = 48
+                widths = [base_text(w_, tpx, look.INK, look.DISPLAY, True).width / U for w_ in words]
+            x_, group, rect = 96, VGroup(), None
+            for i_, w_ in enumerate(words):
+                group.add(base_text(w_, tpx, look.INK, look.DISPLAY, True).shift(at_px(x_, 168)))
+                if i_ == len(words) - 1:
+                    rect = Rectangle(width=(widths[i_] + 32) * U, height=tpx * 1.25 * U).set_fill(look.VERM_DARK, opacity=1).set_stroke(width=0)
+                    rect.move_to(at_px(x_ + widths[i_] / 2, 168 - tpx * 0.35))
+                x_ += widths[i_] + tpx * 0.34
+            return group, rect
+
+        def chip_mob(text, edge, cx, cy, w=104, h=32, px=17):
+            box = RoundedRectangle(corner_radius=h / 2 * U, width=w * U, height=h * U).move_to(at_px(cx, cy)).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(1.5))
+            label = txt(text, px, edge, look.MONO, True).move_to(box.get_center())
+            return VGroup(box, label)
+
+        def with_ac(person, i, ac):
+            """The card as it ends: name and role up, the acceptance criteria below (the number goes at the top right)."""
+            cx, cy = big_pos(i)
+            card = make_card(person, cx, cy, bw_, bh_, 110, 26, 20, text_dy=-50, reserve=108)
+            tx = cx - bw_ / 2 + 18 + 110 + 18
+            per = max(int((bw_ - 146 - 18) / (15 * 0.6)), 20)
+            all_lines = textwrap.wrap(ac, per)
+            if len(all_lines) > 4:
+                note(f'{FIG["id"]}: the acceptance criteria of {person["name"]} are long; only the first four lines fit the card.')
+            ac_mob = VGroup(*[base_text(ln, 15, look.SUB).shift(at_px(tx, cy + 12 + k * 21)) for k, ln in enumerate(all_lines[:4])])
+            return card, ac_mob
+
+        old_title, old_rect = house_title(FIG["board_title"] or FIG["title"])
+        cards = [make_card(p_, *big_pos(i), bw_, bh_, 110, 26, 20) for i, p_ in enumerate(people)]
+        self.add(old_rect, old_title, *cards)                 # the first frame is the last frame of the profiles clip
+        self.wait(STORIES["hold_s"])
+        new_title, new_rect = house_title(FIG["title"])
+        self.play(FadeOut(old_title), FadeOut(old_rect), run_time=0.5, rate_func=EVEN)
+        self.play(FadeIn(new_title, shift=DOWN * 0.12), run_time=STORIES["title_s"], rate_func=SOFT)
+        self.play(GrowFromEdge(new_rect, LEFT), run_time=0.5, rate_func=EVEN)
+        self.bring_to_front(new_title)
+        chips, card_of = {}, {}
+        PCX, PCY, PW, PH = 960, 610, 1560, 440
+        for st in stories:
+            i = st.get("person")
+            if i is None:
+                continue
+            person, edge = people[i], edge_of(people[i])
+            others = VGroup(*[c for j, c in enumerate(cards) if j != i])
+            self.bring_to_front(cards[i])
+            big = make_card(person, PCX, PCY, PW, PH, 150, 36, 24, head_dy=-(PH / 2 - 110), text_dy=-(PH / 2 - 110) - 8)
+            per = int((PW - 80) / (34 * 0.6))
+            lines = textwrap.wrap(st["text"], per)
+            body = VGroup(*[base_text(ln, 34, look.INK).shift(at_px(PCX - PW / 2 + 40, PCY - PH / 2 + 250 + k * 50)) for k, ln in enumerate(lines)])
+            self.play(others.animate.set_opacity(STORIES["dim"]), ReplacementTransform(cards[i], big), run_time=STORIES["grow_s"], rate_func=EVEN)
+            self.play(LaggedStart(*[FadeIn(l_, shift=UP * 0.05) for l_ in body], lag_ratio=0.5), run_time=STORIES["line_s"] * len(body), rate_func=rate_functions.linear)
+            self.wait(STORIES["read_base_s"] + STORIES["read_per_char_s"] * len(st["text"]))
+            small, ac_mob = with_ac(person, i, st["ac"])
+            cx, cy = big_pos(i)
+            chip = chip_mob(st["id"], edge, cx + bw_ / 2 - 18 - 52, cy - bh_ / 2 + 28)
+            self.play(FadeOut(body), ReplacementTransform(big, small), others.animate.set_opacity(1), run_time=STORIES["back_s"], rate_func=EVEN)
+            self.play(GrowFromCenter(chip), FadeIn(ac_mob, shift=UP * 0.04), run_time=STORIES["ac_s"], rate_func=EVEN)
+            grp = VGroup(small, ac_mob, chip)                   # one object per card, so the next dimming treats the whole card alike
+            self.remove(small, ac_mob, chip)
+            self.add(grp)
+            cards[i] = grp
+            chips[st["id"]] = (chip, i)
+            card_of[st["id"]] = grp
+        self.wait(STORIES["hold_s"])
+        if not stages:
+            self.wait(MOTION["hold_s"])
+            return
+        # the board gives way to the story map: the numbers stay, everything else fades, the numbers assemble into their stages
+        GAP, TOP = 48, 330
+        COLW = (1728 - (len(stages) - 1) * GAP) / len(stages)
+        rows_max = max(len(sg["ids"]) for sg in stages)
+        COLH = 80 + rows_max * 76 + 90
+        col_x = lambda j: 96 + j * (COLW + GAP)
+        cols, arrows, owners, targets = VGroup(), VGroup(), VGroup(), {}
+        for j, sg in enumerate(stages):
+            x0 = col_x(j)
+            body_box = RoundedRectangle(corner_radius=14 * U, width=COLW * U, height=COLH * U).move_to(at_px(x0 + COLW / 2, TOP + COLH / 2)).set_fill("#101a16", opacity=1).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
+            rule_h = Line(at_px(x0, TOP + 80), at_px(x0 + COLW, TOP + 80)).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
+            name = base_text(sg["name"].upper(), 26, look.INK, look.DISPLAY, True).shift(at_px(x0 + 24, TOP + 50))
+            rule_f = Line(at_px(x0, TOP + COLH - 70), at_px(x0 + COLW, TOP + COLH - 70)).set_stroke(look.NEUTRAL["edge"], width=stroke(1))
+            cols.add(VGroup(body_box, rule_h, name, rule_f))
+            if sg["owner"]:
+                owners.add(left_text(sg["owner"], 20, look.SUB, look.MONO, False, COLW - 48).shift(at_px(x0 + 24, TOP + COLH - 26)))
+            for r, sid in enumerate(sg["ids"]):
+                targets[sid] = (x0 + 24 + 48 + 16 + 52, TOP + 80 + 44 + r * 76, x0 + 24 + 24)
+            if j:
+                arrows.add(Arrow(at_px(col_x(j) - GAP + 4, TOP + 40), at_px(col_x(j) - 4, TOP + 40), buff=0, color=look.SOFT_LINE, stroke_width=stroke(2), tip_length=12 * U,
+                                 max_tip_length_to_length_ratio=1, max_stroke_width_to_length_ratio=1000))
+        for sid, (chip, i) in chips.items():                  # the numbers leave their cards and stay on screen
+            card_of[sid].remove(chip)
+            self.add(chip)
+        keep = {id(m_) for g in [new_title, new_rect] for m_ in g.get_family()} | {id(m_) for c_, _ in chips.values() for m_ in c_.get_family()}
+        gone = [m_ for m_ in self.mobjects if id(m_) not in keep]
+        self.play(*[FadeOut(m_) for m_ in gone], FadeIn(cols), run_time=STORIES["fade_s"], rate_func=EVEN)
+        for c_, _ in chips.values():
+            self.bring_to_front(c_)
+        flights = [chip.animate.move_to(at_px(targets[sid][0], targets[sid][1])) for sid, (chip, i) in chips.items() if sid in targets]
+        if flights:
+            self.play(LaggedStart(*flights, lag_ratio=STORIES["fly_lag"]), run_time=STORIES["fly_s"] + STORIES["fly_lag"] * (len(flights) - 1), rate_func=EVEN)
+        lone = [(sid, chip) for sid, (chip, i) in chips.items() if sid not in targets]
+        if lone:
+            note(f'{FIG["id"]}: the stories {", ".join(sid for sid, _ in lone)} are not in the story map of the page; their numbers fade out.')
+            self.play(*[FadeOut(c_) for _, c_ in lone], run_time=0.4)
+        icons_in = VGroup()
+        for sid, (chip, i) in chips.items():
+            if sid in targets:
+                edge = edge_of(people[i])
+                circ = Circle(radius=24 * U).move_to(at_px(targets[sid][2], targets[sid][1])).set_fill("#14201c", opacity=1).set_stroke(edge, width=stroke(2))
+                icons_in.add(VGroup(circ, icon_mob(people[i], 48, edge).move_to(circ.get_center())))
+        self.play(LaggedStart(*[GrowFromCenter(g_) for g_ in icons_in], lag_ratio=0.15), run_time=STORIES["icon_s"] + 0.15 * (len(icons_in) - 1), rate_func=EVEN)
+        self.play(FadeIn(owners), *[Create(a_) for a_ in arrows], run_time=0.6, rate_func=EVEN)
+        self.wait(MOTION["hold_s"])
+
     def construct(self):
+        if FIG.get("kind") == "stories":
+            self.stories_scene()
+            if NOTES_FILE and NOTES:
+                with open(NOTES_FILE, "a", encoding="utf-8") as f:
+                    f.write("\n".join(NOTES) + "\n")
+            return
         if FIG.get("kind") == "profiles":
             self.profiles_scene()
             if NOTES_FILE and NOTES:
@@ -457,7 +600,7 @@ class Figure(Scene):
 
         # ------------------------------------------------------------------ title block
         label, caption = FIG.get("label", ""), FIG.get("title", "")
-        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "sequence", "intro")
+        html_part = FIG.get("kind") in ("cards", "table", "simulation", "profiles", "callouts", "statement", "sequence", "stories", "intro")
         if html_part:                                           # card grid or table: heading is the title, the section label the kicker, the lead the subline
             title_text, sub_text = caption or label, FIG.get("caption", "")
             code = label.upper()[:44] if caption and label else ""
